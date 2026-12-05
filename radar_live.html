@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar 2,4 GHz – podgląd</title>
+<style>
+  :root { --bg:#0f1216; --panel:#171b21; --line:#2a313b; --text:#d8dee6; --muted:#8893a1;
+          --pos:#4fb3ff; --neg:#ff9f43; --ok:#3ecf8e; --warn:#ffcc4d; --bad:#ff5d5d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding:10px 16px;
+           border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  .stat { color:var(--muted); white-space:nowrap; }
+  .stat b { color:var(--text); font-variant-numeric:tabular-nums; }
+  main { padding:12px 16px; display:grid; gap:12px; max-width:1300px; margin:0 auto; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .card h2 { font-size:13px; font-weight:600; margin:0 0 6px; color:var(--muted); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:stretch; }
+  #det { flex:0 0 260px; display:flex; flex-direction:column; justify-content:center; align-items:center;
+         font-size:26px; font-weight:700; letter-spacing:.5px; border-radius:8px; min-height:90px; }
+  #det small { font-size:12px; font-weight:400; color:var(--muted); }
+  .det-brak { background:#1d232b; color:var(--muted); }
+  .det-zbliza { background:#123049; color:var(--pos); }
+  .det-oddala { background:#3a2610; color:var(--neg); }
+  .det-ruch { background:#2c2a12; color:var(--warn); }
+  .wf { position:relative; }
+  canvas { display:block; width:100%; }
+  #wf { height:340px; image-rendering:pixelated; background:#000; border-radius:4px; }
+  .chart { height:130px; }
+  .legend span { margin-right:14px; }
+  .legend i { display:inline-block; width:12px; height:3px; vertical-align:middle; margin-right:4px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; color:var(--muted); }
+  input[type=number], input[type=text] { width:70px; background:#0c0f13; color:var(--text);
+          border:1px solid var(--line); border-radius:4px; padding:3px 6px; }
+  input[type=text] { width:110px; }
+  button { background:#24303d; color:var(--text); border:1px solid var(--line); border-radius:4px;
+           padding:4px 12px; cursor:pointer; }
+  button.rec { background:#4a1c1c; border-color:#7a2d2d; }
+  #msg { color:var(--warn); }
+  .grow { flex:1 1 400px; min-width:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Radar 2,4 GHz</h1>
+  <span class="stat">źródło: <b id="s-src">—</b></span>
+  <span class="stat">przeciek: <b id="s-leak">—</b> dBFS</span>
+  <span class="stat">clip: <b id="s-clip">—</b> %</span>
+  <span class="stat">ton: <b id="s-f0">—</b> Hz</span>
+  <span class="stat">dryf: <b id="s-rate">—</b> Hz/s</span>
+  <span class="stat">faza po PLL: <b id="s-pll">—</b>°</span>
+  <span class="stat">DSP: <b id="s-ms">—</b> ms/blok</span>
+  <span id="msg"></span>
+</header>
+<main>
+  <div class="row">
+    <div id="det" class="det-brak">—<small>czekam na dane</small></div>
+    <div class="card grow">
+      <h2>Energia w paśmie ruchu (dBc, względem przecieku) — ostatnie 40 s</h2>
+      <canvas id="en" class="chart"></canvas>
+      <div class="legend"><span><i style="background:var(--pos)"></i>+ zbliża się</span>
+        <span><i style="background:var(--neg)"></i>− oddala się</span>
+        <span><i style="background:#888"></i>poziom tła (20. percentyl z 30 s)</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Spektrogram Dopplera — oś pionowa: częstotliwość (lewa) i prędkość radialna (prawa), + = cel się zbliża</h2>
+    <div class="wf"><canvas id="wf"></canvas></div>
+    <div class="controls" style="margin-top:8px">
+      <label>kolory od <input id="cmin" type="number" value="-45" step="1"> do
+        <input id="cmax" type="number" value="-5" step="1"> dBc</label>
+      <span>|</span>
+      <label>nagranie: <input id="label" type="text" value="chod"></label>
+      <button id="recbtn">● nagrywaj</button>
+      <span id="recinfo"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Amplituda przecieku |z| (dBFS) — ostatnie 40 s; tu widać oddech i powolne ruchy</h2>
+    <canvas id="am" class="chart"></canvas>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const VIRIDIS = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+function cmap(v) {                       // v w [0,1] -> [r,g,b]
+  v = Math.min(1, Math.max(0, v)) * (VIRIDIS.length - 1);
+  const i = Math.min(VIRIDIS.length - 2, Math.floor(v)), t = v - i, a = VIRIDIS[i], b = VIRIDIS[i + 1];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+let cfg = null, wfImg = null, colW = 2, AXL = 46, AXR = 52;
+const HIST_S = 40;
+const enHist = { t: [], p: [], n: [], fl: [] }, amHist = [];
+let tNow = 0;
+
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) {
+    c.width = Math.round(r.width * d); c.height = Math.round(r.height * d);
+  }
+  return d;
+}
+
+// ---------- spektrogram ----------
+const wf = $("wf"), wctx = wf.getContext("2d");
+function setupWaterfall() {
+  const d = sizeCanvas(wf);
+  colW = Math.max(1, Math.round(2 * d));
+  const plotW = wf.width - Math.round((AXL + AXR) * d), plotH = wf.height;
+  wfImg = document.createElement("canvas"); wfImg.width = plotW; wfImg.height = plotH;
+  const g = wfImg.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, plotW, plotH);
+  drawWaterfall();
+}
+function pushColumn(col) {
+  const g = wfImg.getContext("2d"), W = wfImg.width, H = wfImg.height;
+  g.drawImage(wfImg, -colW, 0);
+  const lo = +$("cmin").value, hi = +$("cmax").value, nb = col.length, img = g.createImageData(colW, H);
+  for (let y = 0; y < H; y++) {
+    const j = Math.min(nb - 1, Math.floor((H - 1 - y) / H * nb));   // + u góry
+    const [r, gg, b] = cmap((col[j] - lo) / (hi - lo));
+    for (let x = 0; x < colW; x++) { const k = 4 * (y * colW + x); img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = 255; }
+  }
+  g.putImageData(img, W - colW, 0);
+}
+function drawWaterfall() {
+  if (!wfImg || !cfg) return;
+  const d = window.devicePixelRatio || 1, L = Math.round(AXL * d), H = wf.height, W = wf.width;
+  wctx.fillStyle = "#171b21"; wctx.fillRect(0, 0, W, H);
+  wctx.drawImage(wfImg, L, 0);
+  wctx.font = `${11 * d}px system-ui`; wctx.fillStyle = "#8893a1"; wctx.strokeStyle = "rgba(255,255,255,.25)";
+  const fmax = cfg.fmax;
+  for (let f = -Math.floor(fmax / 20) * 20; f <= fmax; f += 20) {
+    const y = (fmax - f) / (2 * fmax) * H;
+    wctx.beginPath(); wctx.moveTo(L, y); wctx.lineTo(L + wfImg.width, y); wctx.lineWidth = f === 0 ? 1.5 : 0.5; wctx.stroke();
+    wctx.textAlign = "right"; wctx.fillText(`${f} Hz`, L - 4 * d, y + 4 * d);
+    wctx.textAlign = "left"; wctx.fillText(`${(f * cfg.lam / 2).toFixed(1)} m/s`, L + wfImg.width + 4 * d, y + 4 * d);
+  }
+  const secs = wfImg.width / colW * cfg.hop_s;
+  wctx.textAlign = "left"; wctx.fillText(`← ${secs.toFixed(0)} s`, L + 4 * d, H - 6 * d);
+  wctx.textAlign = "right"; wctx.fillText("teraz", L + wfImg.width - 4 * d, H - 6 * d);
+}
+
+// ---------- wykresy liniowe ----------
+function lineChart(canvas, series, opts) {
+  const d = sizeCanvas(canvas), ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  const L = Math.round(AXL * d), R = W - Math.round(AXR * d);
+  ctx.fillStyle = "#171b21"; ctx.fillRect(0, 0, W, H);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const v of s.y) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (!isFinite(lo)) return;
+  if (hi - lo < (opts.minSpan || 1)) { const c = (hi + lo) / 2; lo = c - opts.minSpan / 2; hi = c + opts.minSpan / 2; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const t1 = opts.tEnd, t0 = t1 - HIST_S, X = t => L + (t - t0) / (t1 - t0) * (R - L), Y = v => H - (v - lo) / (hi - lo) * H;
+  ctx.font = `${11 * d}px system-ui`; ctx.fillStyle = "#8893a1"; ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(v.toFixed(opts.dec ?? 0), L - 4 * d, y + 4 * d);
+  }
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = (s.w || 1.5) * d; ctx.beginPath(); let on = false;
+    for (let i = 0; i < s.y.length; i++) {
+      if (s.y[i] == null || s.t[i] < t0) { on = false; continue; }
+      const x = X(s.t[i]), y = Y(s.y[i]);
+      on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true;
+    }
+    ctx.stroke();
+  }
+}
+function trim(arrs, tArr, tMin) { let k = 0; while (k < tArr.length && tArr[k] < tMin) k++; if (k) for (const a of arrs) a.splice(0, k); }
+
+const DET = { brak: ["brak ruchu", "det-brak"], zbliza: ["ZBLIŻA SIĘ", "det-zbliza"],
+              oddala: ["ODDALA SIĘ", "det-oddala"], ruch: ["RUCH", "det-ruch"] };
+function onData(m) {
+  const hop = cfg.hop_s;
+  m.cols.forEach((c, i) => {
+    pushColumn(c); tNow += hop;
+    enHist.t.push(tNow); enHist.p.push(m.ep[i]); enHist.n.push(m.en[i]); enHist.fl.push(m.floor);
+  });
+  const dt = 0.01, n = m.am.length, t0 = tNow - n * dt;
+  for (let i = 0; i < n; i++) amHist.push([t0 + i * dt, m.am[i]]);
+  trim([enHist.t, enHist.p, enHist.n, enHist.fl], enHist.t, tNow - HIST_S);
+  while (amHist.length && amHist[0][0] < tNow - HIST_S) amHist.shift();
+  drawWaterfall();
+  lineChart($("en"), [
+    { t: enHist.t, y: enHist.fl, color: "#888", w: 1 },
+    { t: enHist.t, y: enHist.p, color: getComputedStyle(document.body).getPropertyValue("--pos") },
+    { t: enHist.t, y: enHist.n, color: getComputedStyle(document.body).getPropertyValue("--neg") }],
+    { tEnd: tNow, minSpan: 10 });
+  lineChart($("am"), [{ t: amHist.map(p => p[0]), y: amHist.map(p => p[1]), color: "#3ecf8e", w: 1 }],
+    { tEnd: tNow, minSpan: 1, dec: 1 });
+  $("s-src").textContent = m.src; $("s-leak").textContent = m.leak.toFixed(1);
+  $("s-clip").textContent = m.clip == null ? "—" : m.clip.toFixed(2);
+  $("s-clip").style.color = m.clip > 0.1 ? "var(--bad)" : "";
+  $("s-f0").textContent = m.f0.toFixed(0); $("s-rate").textContent = m.rate.toFixed(1);
+  $("s-pll").textContent = m.pll.toFixed(1); $("s-ms").textContent = m.ms;
+  const [txt, cls] = DET[m.det];
+  $("det").className = cls;
+  $("det").innerHTML = `${txt}<small>${m.floor == null ? "uczę się tła (~3 s)…" : "tło " + m.floor.toFixed(0) + " dBc"}</small>`;
+  $("recinfo").textContent = m.rec ? `nagrywam… ${m.rec_s.toFixed(0)} s` : "";
+  $("recbtn").textContent = m.rec ? "■ zatrzymaj i zapisz" : "● nagrywaj";
+  $("recbtn").className = m.rec ? "rec" : "";
+  $("msg").textContent = "";
+}
+
+function connect() {
+  const es = new EventSource("events");
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "config") { cfg = m; setupWaterfall(); $("recbtn").disabled = !cfg.live; }
+    else if (m.type === "data" && cfg) onData(m);
+    else if (m.type === "error") $("msg").textContent = m.msg;
+  };
+  es.onerror = () => { $("msg").textContent = "brak połączenia z Pi – ponawiam…"; };
+}
+$("recbtn").onclick = async () => {
+  const on = $("recbtn").classList.contains("rec");
+  const r = await fetch(on ? "stop" : "record?label=" + encodeURIComponent($("label").value), { method: "POST" });
+  const j = await r.json();
+  if (on) $("recinfo").textContent = j.ok ? "zapisano " + j.path : "nic nie nagrano";
+};
+window.addEventListener("resize", () => { if (cfg) setupWaterfall(); });
+connect();
+</script>
+</body>
+</html>
