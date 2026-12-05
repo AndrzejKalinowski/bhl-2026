@@ -165,7 +165,7 @@ function lineChart(canvas, series, opts) {
   for (const s of series) {
     ctx.strokeStyle = s.color; ctx.lineWidth = (s.w || 1.5) * d; ctx.beginPath(); let on = false;
     for (let i = 0; i < s.y.length; i++) {
-      if (s.y[i] == null || s.t[i] < t0) { on = false; continue; }
+      if (s.y[i] == null || s.t[i] < t0 || s.t[i] > t1) { on = false; continue; }
       const x = X(s.t[i]), y = Y(s.y[i]);
       on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true;
     }
@@ -176,14 +176,39 @@ function trim(arrs, tArr, tMin) { let k = 0; while (k < tArr.length && tArr[k] <
 
 const DET = { brak: ["brak ruchu", "det-brak"], zbliza: ["ZBLIŻA SIĘ", "det-zbliza"],
               oddala: ["ODDALA SIĘ", "det-oddala"], ruch: ["RUCH", "det-ruch"] };
+// Wygladzanie: kolumny ida do kolejki i sa rysowane rownym tempem (requestAnimationFrame).
+// Paczki z sieci przychodza zrywami (hotspot), wiec bez tego obraz stoi i skacze; gdy kolejka
+// rosnie, rysujemy szybciej, zeby nadgonic, a przy duzej zaleglosci przeskakujemy od razu.
+const queue = [];
 function onData(m) {
+  const k = Math.max(1, m.cols.length), per = m.am.length / k;
+  m.cols.forEach((c, i) => queue.push({ c, ep: m.ep[i], en: m.en[i], fl: m.floor,
+                                         am: m.am.slice(Math.round(i * per), Math.round((i + 1) * per)) }));
+  updateStatus(m);
+}
+function drawCol(o) {
   const hop = cfg.hop_s;
-  m.cols.forEach((c, i) => {
-    pushColumn(c); tNow += hop;
-    enHist.t.push(tNow); enHist.p.push(m.ep[i]); enHist.n.push(m.en[i]); enHist.fl.push(m.floor);
-  });
-  const dt = 0.01, n = m.am.length, t0 = tNow - n * dt;
-  for (let i = 0; i < n; i++) amHist.push([t0 + i * dt, m.am[i]]);
+  pushColumn(o.c); tNow += hop;
+  enHist.t.push(tNow); enHist.p.push(o.ep); enHist.n.push(o.en); enHist.fl.push(o.fl);
+  o.am.forEach((v, i) => amHist.push([tNow - hop + (i + 1) * hop / o.am.length, v]));
+}
+let acc = 0, lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.5, (now - lastT) / 1000); lastT = now;
+  if (cfg && wfImg && queue.length) {
+    let drew = false;
+    if (queue.length * cfg.hop_s > 1.5) {               // > 1,5 s zaleglosci: przeskok
+      while (queue.length > 2) drawCol(queue.shift());
+      acc = 0; drew = true;
+    }
+    acc += dt * (1 + Math.max(0, queue.length - 3) * 0.3);   // przyspieszenie przy kolejce
+    while (acc >= cfg.hop_s && queue.length) { drawCol(queue.shift()); acc -= cfg.hop_s; drew = true; }
+    if (drew) redraw();
+  } else acc = Math.min(acc + dt, cfg ? cfg.hop_s : 0);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function redraw() {
   trim([enHist.t, enHist.p, enHist.n, enHist.fl], enHist.t, tNow - HIST_S);
   while (amHist.length && amHist[0][0] < tNow - HIST_S) amHist.shift();
   drawWaterfall();
@@ -194,6 +219,8 @@ function onData(m) {
     { tEnd: tNow, minSpan: 10 });
   lineChart($("am"), [{ t: amHist.map(p => p[0]), y: amHist.map(p => p[1]), color: "#3ecf8e", w: 1 }],
     { tEnd: tNow, minSpan: 1, dec: 1 });
+}
+function updateStatus(m) {
   $("s-src").textContent = m.src; $("s-leak").textContent = m.leak.toFixed(1);
   $("s-clip").textContent = m.clip == null ? "—" : m.clip.toFixed(2);
   $("s-clip").style.color = m.clip > 0.1 ? "var(--bad)" : "";
