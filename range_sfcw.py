@@ -139,8 +139,9 @@ class Tx:
             pass
 
 
-def tone(x, fs, f_lo, f_hi):
-    """Moc najsilniejszego tonu w pasmie [f_lo, f_hi] (dBFS, 0 = pelnoskalowy ton) i jego f."""
+def tone(x, fs, f_lo, f_hi, snr=False):
+    """Moc najsilniejszego tonu w pasmie [f_lo, f_hi] (dBFS, 0 = pelnoskalowy ton) i jego f.
+    snr=True: dodatkowo wysokosc piku nad mediana widma [dB]."""
     n = len(x)
     w = np.hanning(n)
     X = np.abs(np.fft.fft((x - x.mean()) * w)) ** 2
@@ -148,58 +149,43 @@ def tone(x, fs, f_lo, f_hi):
     idx = np.flatnonzero((f >= f_lo) & (f <= f_hi))
     i = idx[np.argmax(X[idx])]
     p = X[max(i - 2, 0):i + 3].sum() / (w.sum() * 127.0) ** 2
+    if snr:
+        return 10 * np.log10(p + 1e-20), f[i], 10 * np.log10(X[i] / (np.median(X) + 1e-20))
     return 10 * np.log10(p + 1e-20), f[i]
 
 
+def plan_segments(k_min=1, k_max=83, span=6, spacing=11, first_lo=2407):
+    """Odbiornik stoi w kilku polozeniach (LO, MHz); w kazdym nadajnik przechodzi przez kanaly
+    LO-span..LO+span (bez samego LO - tam jest DC odbiornika). Sasiednie segmenty maja 2 wspolne
+    kanaly do zszycia skoku wzmocnienia po przestrojeniu odbiornika (zmierzone ~1 dB)."""
+    segs, lo = [], first_lo
+    while lo - span <= 2400 + k_max:
+        ks = [m - 2400 for m in range(lo - span, lo + span + 1)
+              if m != lo and k_min <= m - 2400 <= k_max and m not in SPURS_MHZ]
+        if ks:
+            segs.append((lo, ks))
+        lo += spacing
+    return segs
+
+
 class Sweeper:
-    def __init__(self, sdr, tx, power=0, n=4096, rate=6, fs=16e6, if_mhz=2, settle=0.005,
-                 avg=2, chans=range(1, 84)):
+    def __init__(self, sdr, tx, power=0, n=2048, rate=6, fs=16e6, if_mhz=2, settle=0.005,
+                 avg=5, chans=range(1, 84)):
         self.sdr, self.tx, self.power = sdr, tx, power
         self.n, self.rate, self.fs, self.if_mhz, self.settle, self.avg = n, rate, fs, if_mhz, settle, avg
-        self.chans = np.array([k for k in chans if 2400 + k not in SPURS_MHZ])
+        self.plan = plan_segments(min(chans), max(chans))
+        self.chans = np.array(sorted({k for _, ks in self.plan for k in ks}))
         self.gain = None
         self.sign = 1                     # +1: ton na +IF; -1: widmo odwrocone (wykrywane w auto_gain)
-        self.f_ref = None                 # oczekiwane polozenie tonu [Hz] (IF + odchylka kwarcow)
+        self.f_ref = None                 # polozenie tonu przy IF = if_mhz [Hz] (z auto_gain)
+        self.off = None                   # odchylka kwarcow TX-RX [Hz] (ton = IF + off)
+        self.seg_off = []                 # ostatnie skoki wzmocnienia miedzy segmentami [dB]
         self.t = dict(tx=0.0, freq=0.0, cap=0.0, n=0, retry=0, bad=0)
 
     def setup(self, gain):
         self.sdr.cmd("FOFS 0")
         self.sdr.cmd(f"GAIN MANUAL {gain}")
         self.gain = gain
-
-    def _measure(self, x):
-        lo, hi = (self.if_mhz - 0.4) * 1e6, (self.if_mhz + 0.4) * 1e6
-        return tone(x, self.fs, lo, hi) if self.sign > 0 else tone(x, self.fs, -hi, -lo)
-
-    def step(self, k):
-        """Jeden krok: moc tonu (mediana z avg poprawnych zrzutow). Zrzut jest odrzucany, gdy
-        ma obciete probki albo ton nie lezy tam, gdzie powinien (nadajnik/odbiornik jeszcze
-        nie ustawiony na nowej czestotliwosci)."""
-        t0 = time.perf_counter()
-        self.tx.cmd(f"CH {k}")
-        t1 = time.perf_counter()
-        self.sdr.cmd(f"FREQ {2400 + k - self.if_mhz}")
-        t2 = time.perf_counter()
-        time.sleep(self.settle)
-        good, clip_max, f = [], 0.0, None
-        for attempt in range(self.avg + 3):
-            x, us, clip = self.sdr.capture(self.n, self.rate)
-            p, f = self._measure(x)
-            clip_max = max(clip_max, clip)
-            ok = clip == 0 and (self.f_ref is None or abs(f - self.f_ref) < 30e3)
-            if ok:
-                good.append(p)
-                if len(good) >= self.avg:
-                    break
-            else:
-                self.t["retry"] += 1
-                time.sleep(0.003)
-        t3 = time.perf_counter()
-        self.t["tx"] += t1 - t0; self.t["freq"] += t2 - t1; self.t["cap"] += t3 - t2; self.t["n"] += 1
-        if not good:
-            self.t["bad"] += 1
-            return None, f, clip_max
-        return float(np.median(good)), f, clip_max
 
     def auto_gain(self, gains=(40, 35, 30, 25, 20, 15, 10, 5, 0), chans=(5, 25, 45, 65, 83), max_dbfs=-15.0):
         """Najwieksze wzmocnienie, przy ktorym na kilku kanalach w pasmie nie ma obcinania,
@@ -220,44 +206,100 @@ class Sweeper:
                 worst, clip_any = max(worst, pp, pn), max(clip_any, clip)
                 fs_.append(fp if pp >= pn else fn)
             if clip_any == 0 and worst <= max_dbfs:
-                self.f_ref = float(np.median(fs_))
-                return g, worst
+                break
         self.f_ref = float(np.median(fs_))
-        return gains[-1], worst
+        self.off = self.sign * self.f_ref - self.if_mhz * 1e6
+        return g, worst
+
+    def measure(self, k, lo):
+        """Krok przy stojacym odbiorniku: CH k, mediana z avg poprawnych zrzutow (ton w oknie
+        +-40 kHz wokol oczekiwanego miejsca, bez obcinania, wyraznie nad szumem)."""
+        t0 = time.perf_counter()
+        self.tx.cmd(f"CH {k}")
+        t1 = time.perf_counter()
+        time.sleep(self.settle)
+        if_hz = (2400 + k - lo) * 1e6
+        if self.off is None:                                  # bez auto_gain: szukaj szeroko
+            fe, win = self.sign * if_hz, 400e3
+        else:
+            fe, win = self.sign * (if_hz + self.off), 40e3
+        good, clip_max = [], 0.0
+        for _ in range(self.avg + 3):
+            x, _, clip = self.sdr.capture(self.n, self.rate)
+            p, f, snr = tone(x, self.fs, fe - win, fe + win, snr=True)
+            clip_max = max(clip_max, clip)
+            if clip == 0 and snr > 25:
+                good.append(p)
+                if self.off is None:
+                    self.off = self.sign * f - if_hz
+                    fe, win = f, 40e3
+                if len(good) >= self.avg:
+                    break
+            else:
+                self.t["retry"] += 1
+                time.sleep(0.003)
+        self.t["tx"] += t1 - t0; self.t["cap"] += time.perf_counter() - t1; self.t["n"] += 1
+        if not good:
+            self.t["bad"] += 1
+            return None, clip_max
+        return float(np.median(good)), clip_max
 
     def sweep(self, progress=None, abort=None):
-        P, F, clips = [], [], []
         t0 = time.time()
         self.tx.cmd(f"CW {int(self.chans[0])} {self.power}")
-        for i, k in enumerate(self.chans):
-            if abort is not None and abort():
-                return None
-            p, f, clip = self.step(int(k))
-            P.append(p); F.append(f); clips.append(clip)
-            if progress is not None and i % 10 == 9:
-                progress(i + 1, len(self.chans))
-        ok = np.array([p is not None for p in P])
-        if ok.sum() < len(P) // 2:
-            raise RuntimeError(f"za malo poprawnych krokow ({ok.sum()}/{len(P)}): sprawdz wzmocnienie i nadajnik")
+        vals, clips, done = {}, [0.0], 0
+        nsteps = sum(len(ks) for _, ks in self.plan)
+        for j, (lo, ks) in enumerate(self.plan):
+            tf = time.perf_counter()
+            self.sdr.cmd(f"FREQ {lo}")
+            self.sdr.cmd(f"GAIN MANUAL {self.gain}")
+            time.sleep(0.01)
+            self.t["freq"] += time.perf_counter() - tf
+            for k in ks:
+                if abort is not None and abort():
+                    return None
+                p, clip = self.measure(k, lo)
+                clips.append(clip)
+                vals.setdefault(k, []).append((j, p))
+                done += 1
+                if progress is not None and done % 10 == 0:
+                    progress(done, nsteps)
+        # zszywanie: skok wzmocnienia segmentu j wzgledem j-1 z kanalow wspolnych
+        off = np.zeros(len(self.plan))
+        for j in range(1, len(self.plan)):
+            dif = [dict(lst).get(j - 1) - dict(lst).get(j) for lst in vals.values()
+                   if dict(lst).get(j - 1) is not None and dict(lst).get(j) is not None]
+            off[j] = off[j - 1] + (float(np.median(dif)) if dif else 0.0)
+        self.seg_off = np.diff(off).tolist()
+        P = []
+        for k in self.chans:
+            v = [p + off[j] for j, p in vals.get(int(k), []) if p is not None]
+            P.append(float(np.mean(v)) if v else np.nan)
+        P = np.array(P)
+        bad = int(np.isnan(P).sum())
+        if bad > len(P) // 2:
+            raise RuntimeError(f"za malo poprawnych krokow ({len(P) - bad}/{len(P)}): sprawdz wzmocnienie i nadajnik")
         # odrzucone kroki zostaja na swoich miejscach jako NaN - scena i tlo maja te same kanaly
-        return dict(chans=self.chans.tolist(), p_db=[np.nan if p is None else p for p in P], f_hz=F,
-                    clip=float(max(clips)), seconds=time.time() - t0, bad=int((~ok).sum()))
+        return dict(chans=self.chans.tolist(), p_db=P.tolist(), clip=float(max(clips)),
+                    seconds=time.time() - t0, bad=bad, seg_off=[round(x, 2) for x in self.seg_off])
 
     def timing(self):
         n = max(1, self.t["n"])
-        return (f"na krok: nadajnik {1e3 * self.t['tx'] / n:.0f} ms, FREQ {1e3 * self.t['freq'] / n:.0f} ms, "
-                f"zrzuty {1e3 * self.t['cap'] / n:.0f} ms; powtorzone zrzuty {self.t['retry']}, "
-                f"kroki odrzucone {self.t['bad']}")
+        return (f"na krok: nadajnik {1e3 * self.t['tx'] / n:.0f} ms, zrzuty {1e3 * self.t['cap'] / n:.0f} ms; "
+                f"przestrojenia odbiornika lacznie {self.t['freq']:.1f} s; powtorzone zrzuty {self.t['retry']}, "
+                f"kroki odrzucone {self.t['bad']}; skoki miedzy segmentami (ostatnie): "
+                + " ".join(f"{x:+.1f}" for x in self.seg_off) + " dB")
 
 
-def range_profile(p_db, bg_db, chans, nfft=2048, rmax=15.0, rmin=0.8, offset=0.0):
+def range_profile(p_db, bg_db, chans, nfft=2048, rmax=15.0, rmin=1.0, offset=0.0):
     """Profil odleglosci z dwoch przemiatan (dB). Zwraca (R [m], profil [dB], R_piku, SNR_piku)."""
     chans = np.asarray(chans)
     k = np.arange(chans[0], chans[-1] + 1)
     d = 10 ** ((np.asarray(p_db, float) - np.asarray(bg_db, float)) / 10) - 1   # wzgledna zmiana mocy
     ok = np.isfinite(d)
     d = np.interp(k, chans[ok], d[ok])                              # spury i odrzucone kroki
-    d = (d - d.mean()) * np.hanning(len(d))
+    d = d - np.polyval(np.polyfit(k, d, 1), k)                      # powolny dryf poziomu w czasie przemiatania
+    d = d * np.hanning(len(d))
     D = np.abs(np.fft.rfft(d, nfft))
     R = C * np.fft.rfftfreq(nfft, 1e6) / 2 + offset
     sel = (R <= rmax) & (R >= 0)
@@ -291,9 +333,9 @@ if __name__ == "__main__":
     ap.add_argument("--sweeps", type=int, default=3)
     ap.add_argument("--gain", type=int, default=None, help="indeks wzmocnienia (domyslnie automatycznie)")
     ap.add_argument("--power", type=int, default=0, help="moc nRF24 0..3")
-    ap.add_argument("--n", type=int, default=4096)
+    ap.add_argument("--n", type=int, default=2048)
     ap.add_argument("--settle", type=float, default=0.005)
-    ap.add_argument("--avg", type=int, default=2, help="zrzutow na krok (mediana)")
+    ap.add_argument("--avg", type=int, default=5, help="zrzutow na krok (mediana)")
     a = ap.parse_args()
     sdr, tx = EspSdr(), Tx()
     try:
