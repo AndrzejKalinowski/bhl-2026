@@ -45,9 +45,18 @@ size_t gpsLineLength = 0;
 bool gpsLineOverflow = false;
 bool gpsHasFix = false;
 bool gpsHasHdop = false;
+bool gpsByteSeen = false;
+bool gpsGgaSeen = false;
+bool gpsGsvSeen = false;
 double gpsLatitude = 0;
 double gpsLongitude = 0;
 double gpsHdop = 0;
+uint32_t gpsRxBytes = 0;
+uint32_t gpsNmeaSentences = 0;
+uint32_t gpsChecksumErrors = 0;
+uint32_t gpsSatellitesUsed = 0;
+uint32_t gpsSatellitesInView = 0;
+uint32_t lastGpsByteMs = 0;
 uint32_t lastGpsUpdateMs = 0;
 
 uint8_t imuAddress = 0;
@@ -87,7 +96,7 @@ const char DASHBOARD_PAGE[] = R"HTML(
     <section class="grid">
       <article><h2>Przyspieszenie (g)</h2><p id="accel">--</p></article>
       <article><h2>Żyroskop (°/s)</h2><p id="gyro">--</p></article>
-      <article><h2>Pozycja GPS</h2><p id="position">Brak fixa</p><small>HDOP: <span id="hdop">--</span></small></article>
+      <article><h2>Pozycja GPS</h2><p id="position">Brak fixa</p><small id="gps-status">Oczekiwanie na dane z GPS</small><br><small>Satelity użyte: <span id="satellites-used">--</span> | widziane: <span id="satellites-in-view">--</span> | HDOP: <span id="hdop">--</span></small><br><small>UART: <span id="rx-bytes">0</span> B | NMEA: <span id="nmea-count">0</span> | błędne sumy: <span id="checksum-errors">0</span></small></article>
     </section>
     <section class="controls">
       <button id="start-recording">Rozpocznij logowanie</button>
@@ -242,7 +251,13 @@ const char DASHBOARD_PAGE[] = R"HTML(
         document.getElementById('accel').textContent=data.imuValid?formatVector(data.acceleration):'--';
         document.getElementById('gyro').textContent=data.imuValid?formatVector(data.gyroscope):'--';
         document.getElementById('position').textContent=data.gpsFix?data.latitude.toFixed(6)+', '+data.longitude.toFixed(6):'Brak fixa';
+        document.getElementById('gps-status').textContent=data.gpsStatus;
+        document.getElementById('satellites-used').textContent=data.gpsGgaSeen?data.gpsSatellitesUsed:'--';
+        document.getElementById('satellites-in-view').textContent=data.gpsGsvSeen?data.gpsSatellitesInView:'--';
         document.getElementById('hdop').textContent=data.gpsFix&&data.hdop!==null?data.hdop.toFixed(1):'--';
+        document.getElementById('rx-bytes').textContent=data.gpsRxBytes;
+        document.getElementById('nmea-count').textContent=data.gpsNmeaSentences;
+        document.getElementById('checksum-errors').textContent=data.gpsChecksumErrors;
         document.getElementById('connection-error').textContent='';
         appendLogSample(data);
       }catch(error){
@@ -353,8 +368,24 @@ bool parseNmeaCoordinate(const char *value, const char *hemisphere,
 
 void updateGpsData(const char *line) {
   const char *firstComma = strchr(line, ',');
-  if (firstComma == nullptr || firstComma - line < 3 ||
-      strncmp(firstComma - 3, "GGA", 3) != 0) {
+  if (firstComma == nullptr || firstComma - line < 3) {
+    return;
+  }
+
+  if (strncmp(firstComma - 3, "GSV", 3) == 0) {
+    char satellitesInView[8];
+    if (copyNmeaField(line, 3, satellitesInView, sizeof(satellitesInView))) {
+      char *end = nullptr;
+      const long parsedSatellites = strtol(satellitesInView, &end, 10);
+      if (satellitesInView[0] != '\0' && end != satellitesInView &&
+          *end == '\0' && parsedSatellites >= 0) {
+        gpsSatellitesInView = static_cast<uint32_t>(parsedSatellites);
+        gpsGsvSeen = true;
+      }
+    }
+    return;
+  }
+  if (strncmp(firstComma - 3, "GGA", 3) != 0) {
     return;
   }
 
@@ -365,18 +396,29 @@ void updateGpsData(const char *line) {
   char longitude[20];
   char longitudeHemisphere[2];
   char fixQuality[8];
+  char satellites[8];
   char hdop[12];
   if (!copyNmeaField(line, 2, latitude, sizeof(latitude)) ||
       !copyNmeaField(line, 3, latitudeHemisphere, sizeof(latitudeHemisphere)) ||
       !copyNmeaField(line, 4, longitude, sizeof(longitude)) ||
       !copyNmeaField(line, 5, longitudeHemisphere, sizeof(longitudeHemisphere)) ||
       !copyNmeaField(line, 6, fixQuality, sizeof(fixQuality)) ||
+      !copyNmeaField(line, 7, satellites, sizeof(satellites)) ||
       !copyNmeaField(line, 8, hdop, sizeof(hdop))) {
     gpsHasFix = false;
     gpsHasHdop = false;
+    gpsSatellitesUsed = 0;
     return;
   }
 
+  char *satellitesEnd = nullptr;
+  const long parsedSatellites = strtol(satellites, &satellitesEnd, 10);
+  gpsSatellitesUsed =
+      satellites[0] != '\0' && satellitesEnd != satellites &&
+              *satellitesEnd == '\0' && parsedSatellites >= 0
+          ? static_cast<uint32_t>(parsedSatellites)
+          : 0;
+  gpsGgaSeen = true;
   if (atoi(fixQuality) <= 0 ||
       !parseNmeaCoordinate(latitude, latitudeHemisphere, 'N', 'S',
                            gpsLatitude) ||
@@ -398,7 +440,10 @@ void processGpsLine() {
   gpsLine[gpsLineLength] = '\0';
 
   if (hasValidNmeaChecksum(gpsLine)) {
+    ++gpsNmeaSentences;
     updateGpsData(gpsLine);
+  } else if (gpsLine[0] == '$') {
+    ++gpsChecksumErrors;
   }
 }
 
@@ -406,6 +451,9 @@ void pollGps() {
   char character;
   while (Serial1.available() > 0) {
     character = static_cast<char>(Serial1.read());
+    ++gpsRxBytes;
+    gpsByteSeen = true;
+    lastGpsByteMs = millis();
 
     if (character == '\r') {
       continue;
@@ -496,6 +544,8 @@ int16_t combineBytes(uint8_t high, uint8_t low) {
   return static_cast<int16_t>((static_cast<uint16_t>(high) << 8) | low);
 }
 
+const char *gpsDiagnosticStatus();
+
 void printSensorData() {
   uint8_t data[14];
   const bool hasImuSample =
@@ -551,11 +601,55 @@ void printSensorData() {
   } else {
     Serial.print("brak fixa | HDOP=--");
   }
+  Serial.print(" | GPS status=");
+  Serial.print(gpsDiagnosticStatus());
+  Serial.print(" | sat=");
+  if (gpsGgaSeen) {
+    Serial.print(gpsSatellitesUsed);
+  } else {
+    Serial.print("--");
+  }
+  Serial.print(" used / ");
+  if (gpsGsvSeen) {
+    Serial.print(gpsSatellitesInView);
+  } else {
+    Serial.print("--");
+  }
+  Serial.print(" in view");
+  Serial.print(" | UART bytes=");
+  Serial.print(gpsRxBytes);
+  Serial.print(" NMEA=");
+  Serial.print(gpsNmeaSentences);
+  Serial.print(" checksum errors=");
+  Serial.print(gpsChecksumErrors);
   Serial.println();
 }
 
 bool hasCurrentGpsFix() {
   return gpsHasFix && millis() - lastGpsUpdateMs <= GPS_STALE_INTERVAL_MS;
+}
+
+const char *gpsDiagnosticStatus() {
+  const uint32_t now = millis();
+  if (!gpsByteSeen) {
+    return "Oczekiwanie na dane z GPS";
+  }
+  if (now - lastGpsByteMs > GPS_STALE_INTERVAL_MS) {
+    return "Brak danych z GPS UART";
+  }
+  if (gpsNmeaSentences == 0) {
+    return "Dane UART, brak poprawnego NMEA";
+  }
+  if (!gpsGgaSeen) {
+    return "NMEA OK, brak zdań GGA";
+  }
+  if (now - lastGpsUpdateMs > GPS_STALE_INTERVAL_MS) {
+    return "Dane GPS są nieaktualne";
+  }
+  if (!gpsHasFix) {
+    return "Brak fixa";
+  }
+  return "Fix";
 }
 
 void sendJson(WiFiClient &client) {
@@ -576,6 +670,22 @@ void sendJson(WiFiClient &client) {
   client.print(sensorData.gyroscope[2], 2);
   client.print("],\"gpsFix\":");
   client.print(gpsFix ? "true" : "false");
+  client.print(",\"gpsStatus\":\"");
+  client.print(gpsDiagnosticStatus());
+  client.print("\",\"gpsGgaSeen\":");
+  client.print(gpsGgaSeen ? "true" : "false");
+  client.print(",\"gpsSatellitesUsed\":");
+  client.print(gpsSatellitesUsed);
+  client.print(",\"gpsGsvSeen\":");
+  client.print(gpsGsvSeen ? "true" : "false");
+  client.print(",\"gpsSatellitesInView\":");
+  client.print(gpsSatellitesInView);
+  client.print(",\"gpsNmeaSentences\":");
+  client.print(gpsNmeaSentences);
+  client.print(",\"gpsChecksumErrors\":");
+  client.print(gpsChecksumErrors);
+  client.print(",\"gpsRxBytes\":");
+  client.print(gpsRxBytes);
   client.print(",\"latitude\":");
   if (gpsFix) {
     client.print(gpsLatitude, 6);

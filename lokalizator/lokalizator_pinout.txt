@@ -3,8 +3,8 @@ moduły:
     imu: MPU6050
 MCU: rp pico w
 
-gp 16 -> uart RX gps
-pg 17 -> uart TX gps
+gp 16 -> GPS RX (MCU UART TX)
+gp 17 -> GPS TX (MCU UART RX)
 gp 28 -> INT imu
 gp 27 -> scl imu
 gp 26 -> sda imu
