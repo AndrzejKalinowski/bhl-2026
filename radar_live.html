@@ -52,13 +52,15 @@
   <span class="stat">dryf: <b id="s-rate">—</b> Hz/s</span>
   <span class="stat">faza po PLL: <b id="s-pll">—</b>°</span>
   <span class="stat">DSP: <b id="s-ms">—</b> ms/blok</span>
+  <span class="stat" title="blok + pół okna spektrogramu + obliczenia (bez bufora mostka)">opóźnienie: <b id="s-lat">—</b> ms</span>
+  <span class="stat" title="średni czas czekania na blok danych; ≈ długość bloku = dane na bieżąco, ≈ 0 = zaległości w buforze">czekanie na dane: <b id="s-wait">—</b> ms</span>
   <span id="msg"></span>
 </header>
 <main>
   <div class="row">
     <div id="det" class="det-brak">—<small>czekam na dane</small></div>
     <div class="card grow">
-      <h2>Energia w paśmie ruchu (dBc, względem przecieku) — ostatnie 40 s</h2>
+      <h2>Energia w paśmie ruchu (dBc, względem przecieku) — ostatnie 20 s</h2>
       <canvas id="en" class="chart"></canvas>
       <div class="legend"><span><i style="background:var(--pos)"></i>+ zbliża się</span>
         <span><i style="background:var(--neg)"></i>− oddala się</span>
@@ -78,7 +80,7 @@
     </div>
   </div>
   <div class="card">
-    <h2>Amplituda przecieku |z| (dBFS) — ostatnie 40 s; tu widać oddech i powolne ruchy</h2>
+    <h2>Amplituda przecieku |z| (dBFS) — ostatnie 20 s; tu widać oddech i powolne ruchy</h2>
     <canvas id="am" class="chart"></canvas>
   </div>
 </main>
@@ -92,7 +94,7 @@ function cmap(v) {                       // v w [0,1] -> [r,g,b]
 }
 
 let cfg = null, wfImg = null, colW = 2, AXL = 46, AXR = 52;
-const HIST_S = 40;
+const HIST_S = 20;
 const enHist = { t: [], p: [], n: [], fl: [] }, amHist = [];
 let tNow = 0;
 
@@ -197,6 +199,9 @@ function onData(m) {
   $("s-clip").style.color = m.clip > 0.1 ? "var(--bad)" : "";
   $("s-f0").textContent = m.f0.toFixed(0); $("s-rate").textContent = m.rate.toFixed(1);
   $("s-pll").textContent = m.pll.toFixed(1); $("s-ms").textContent = m.ms;
+  $("s-lat").textContent = Math.round(1e3 * (cfg.block_s + cfg.win_s / 2) + m.ms);
+  $("s-wait").textContent = m.wait;
+  $("s-wait").style.color = cfg.live && m.wait < 0.3e3 * cfg.block_s ? "var(--warn)" : "";
   const [txt, cls] = DET[m.det];
   $("det").className = cls;
   $("det").innerHTML = `${txt}<small>${m.floor == null ? "uczę się tła (~3 s)…" : "tło " + m.floor.toFixed(0) + " dBc"}</small>`;

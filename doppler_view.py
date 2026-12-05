@@ -42,7 +42,7 @@ def analyse(path):
         meta = json.load(open(path[:-4] + ".json"))
     fs = meta.get("fs", 250e3)
     x = np.load(path, mmap_mode="r")
-    B = int(0.5 * fs)
+    B = int(0.1 * fs)                     # bloki jak w podgladzie na zywo
     dsp = RadarDSP(fs)
     zs, ms, f0 = [], [], []
     for k in range(len(x) // B):
