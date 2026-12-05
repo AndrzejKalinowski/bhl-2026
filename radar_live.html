@@ -360,7 +360,11 @@ function xyChart(canvas, series, o) {
   }
   for (const s of series) {
     ctx.strokeStyle = s.color; ctx.lineWidth = (s.w || 1.5) * d; ctx.beginPath();
-    s.x.forEach((x, i) => { const px = X(x), py = Y(s.y[i]); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    let pen = false;                               // null = odrzucony krok: przerwa w linii
+    s.x.forEach((x, i) => {
+      if (s.y[i] == null) { pen = false; return; }
+      const px = X(x), py = Y(s.y[i]); pen ? ctx.lineTo(px, py) : ctx.moveTo(px, py); pen = true;
+    });
     ctx.stroke();
   }
   if (o.marker) {

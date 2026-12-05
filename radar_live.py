@@ -161,6 +161,11 @@ def publish(msg):
                 pass
 
 
+def nn(arr, nd=2):
+    """Tablica -> lista do JSON; NaN (odrzucone kroki) -> null, bo NaN psuje JSON w przegladarce."""
+    return [round(float(v), nd) if np.isfinite(v) else None for v in np.asarray(arr, float)]
+
+
 def status(msg):
     state["src"] = msg
     publish(dict(type="error", msg=msg))
@@ -309,7 +314,7 @@ def range_session():
             p = np.array(r["p_db"])
             if RANGE["want_bg"] or (RANGE["variant"] == "track" and RANGE["bg"] is None):
                 RANGE["bg"], RANGE["bg_gain"], RANGE["want_bg"] = p.copy(), RANGE["gain"], False
-            msg = dict(type="range", mode="range", chans=r["chans"], p_db=np.round(p, 2).tolist(),
+            msg = dict(type="range", mode="range", chans=r["chans"], p_db=nn(p), bad=r["bad"],
                        seconds=round(r["seconds"], 2), clip=round(100 * r["clip"], 3), gain=RANGE["gain"],
                        variant=RANGE["variant"], offset=round(RANGE["offset"], 3), has_bg=RANGE["bg"] is not None,
                        snr_thr=a.snr)
@@ -318,12 +323,14 @@ def range_session():
                 det = snr >= a.snr
                 if det:
                     RANGE["peaks"].append((time.time(), rpk))
-                msg.update(bg_db=np.round(RANGE["bg"], 2).tolist(), r0=round(float(R[0]), 3),
+                msg.update(bg_db=nn(RANGE["bg"]), r0=round(float(R[0]), 3),
                            dr=round(float(R[1] - R[0]), 4), prof=np.round(prof, 1).tolist(),
                            peak=round(rpk, 2), snr=round(snr, 1), det=bool(det),
                            raw_peak=round(rpk - RANGE["offset"], 3))
                 if RANGE["variant"] == "track":          # tlo powoli dochodzi do sceny
-                    RANGE["bg"] = 10 * np.log10(0.75 * 10 ** (RANGE["bg"] / 10) + 0.25 * 10 ** (p / 10))
+                    bg = RANGE["bg"]
+                    mix = 10 * np.log10(0.75 * 10 ** (bg / 10) + 0.25 * 10 ** (p / 10))
+                    RANGE["bg"] = np.where(np.isnan(p), bg, np.where(np.isnan(bg), p, mix))
             publish(msg)
     finally:
         sdr.close()
