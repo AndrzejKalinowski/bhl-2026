@@ -312,8 +312,15 @@ def range_session():
                 break
             RANGE["last"] = r
             p = np.array(r["p_db"])
-            if RANGE["want_bg"] or (RANGE["variant"] == "track" and RANGE["bg"] is None):
-                RANGE["bg"], RANGE["bg_gain"], RANGE["want_bg"] = p.copy(), RANGE["gain"], False
+            if RANGE["want_bg"]:                         # tlo = srednia z 2 przemiatan (mniej szumu)
+                RANGE.setdefault("bg_acc", []).append(10 ** (p / 10))
+                if len(RANGE["bg_acc"]) >= 2:
+                    RANGE["bg"] = 10 * np.log10(np.nanmean(RANGE.pop("bg_acc"), axis=0))
+                    RANGE["bg_gain"], RANGE["want_bg"] = RANGE["gain"], False
+                else:
+                    publish(dict(type="range_progress", mode="range", msg="zapisuje tlo: 1/2 przemiatan"))
+            elif RANGE["variant"] == "track" and RANGE["bg"] is None:
+                RANGE["bg"], RANGE["bg_gain"] = p.copy(), RANGE["gain"]
             msg = dict(type="range", mode="range", chans=r["chans"], p_db=nn(p), bad=r["bad"],
                        seconds=round(r["seconds"], 2), clip=round(100 * r["clip"], 3), gain=RANGE["gain"],
                        variant=RANGE["variant"], offset=round(RANGE["offset"], 3), has_bg=RANGE["bg"] is not None,
@@ -436,7 +443,8 @@ class Handler(BaseHTTPRequestHandler):
                 RANGE["bg"] = None                       # sledzacy: tlo zbuduje sie samo
             self._json(dict(ok=True, variant=v))
         elif u.path == "/range/bg":
-            RANGE["want_bg"] = True                      # nastepne pelne przemiatanie = tlo
+            RANGE["want_bg"] = True                      # 2 nastepne pelne przemiatania = tlo
+            RANGE.pop("bg_acc", None)
             self._json(dict(ok=True))
         elif u.path == "/range/gain":
             RANGE["regain"] = True                       # ponowny dobor wzmocnienia (i tla)

@@ -329,7 +329,7 @@ function setVariant(v) {
 }
 $("v-static").onclick = async () => { await post("range/variant?v=static"); setVariant("static"); };
 $("v-track").onclick = async () => { await post("range/variant?v=track"); setVariant("track"); };
-$("bgbtn").onclick = async () => { await post("range/bg"); $("rinfo").textContent = "Tło zostanie zapisane z najbliższego pełnego przemiatania – scena ma być pusta."; };
+$("bgbtn").onclick = async () => { await post("range/bg"); $("rinfo").textContent = "Tło zapisze się z 2 najbliższych pełnych przemiatań (~11 s) – scena ma być pusta."; };
 $("gainbtn").onclick = async () => { await post("range/gain"); $("rinfo").textContent = "Dobieram wzmocnienie od nowa; tło trzeba zapisać ponownie."; };
 $("calbtn").onclick = async () => {
   const j = await post("range/cal?r=" + encodeURIComponent($("calr").value));

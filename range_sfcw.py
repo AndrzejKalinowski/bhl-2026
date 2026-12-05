@@ -187,7 +187,7 @@ class Sweeper:
         self.sdr.cmd(f"GAIN MANUAL {gain}")
         self.gain = gain
 
-    def auto_gain(self, gains=(40, 35, 30, 25, 20, 15, 10, 5, 0), chans=(5, 25, 45, 65, 83), max_dbfs=-15.0):
+    def auto_gain(self, gains=(40, 35, 30, 25, 20, 15, 10, 5, 0), chans=(5, 25, 45, 65, 83), max_dbfs=-20.0):
         """Najwieksze wzmocnienie, przy ktorym na kilku kanalach w pasmie nie ma obcinania,
         a ton jest <= max_dbfs (zapas na zmiany poziomu w pasmie i na odbicia od celu)."""
         self.tx.cmd(f"CW {chans[0]} {self.power}")
@@ -310,7 +310,8 @@ def range_profile(p_db, bg_db, chans, nfft=2048, rmax=15.0, rmin=1.0, offset=0.0
     if 0 < i < len(D) - 1:                                          # interpolacja paraboliczna
         y0, y1, y2 = prof[i - 1], prof[i], prof[i + 1]
         den = y0 - 2 * y1 + y2
-        r_pk = R[i] + (0.5 * (y0 - y2) / den if den else 0) * (R[1] - R[0])
+        delta = 0.5 * (y0 - y2) / den if den < 0 else 0.0          # tylko prawdziwe maksimum
+        r_pk = R[i] + float(np.clip(delta, -0.5, 0.5)) * (R[1] - R[0])
     else:
         r_pk = R[i]
     snr = prof[i] - np.median(prof[search])
@@ -347,14 +348,14 @@ if __name__ == "__main__":
                   f"ton przy {sw.f_ref / 1e3:.1f} kHz")
         else:
             sw.setup(a.gain)
-        sweeps = []
+        sweeps, t_start = [], time.time()
         for s in range(a.sweeps):
             r = sw.sweep()
             sweeps.append(r)
             p = np.array(r["p_db"])
-            print(f"przemiatanie {s + 1}: {r['seconds']:.2f} s ({1e3 * r['seconds'] / len(p):.0f} ms/krok), "
-                  f"moc {np.nanmin(p):.1f}..{np.nanmax(p):.1f} dBFS, clip {100 * r['clip']:.2f}%, "
-                  f"odrzucone kroki {r['bad']}")
+            print(f"przemiatanie {s + 1} (t = {time.time() - t_start:.0f} s): {r['seconds']:.2f} s, "
+                  f"moc srednia {np.nanmean(p):.1f} dBFS ({np.nanmin(p):.1f}..{np.nanmax(p):.1f}), "
+                  f"clip {100 * r['clip']:.2f}%, odrzucone kroki {r['bad']}", flush=True)
         print(sw.timing())
         if len(sweeps) >= 2:
             dd = [np.array(sweeps[i + 1]["p_db"]) - np.array(sweeps[i]["p_db"]) for i in range(len(sweeps) - 1)]
