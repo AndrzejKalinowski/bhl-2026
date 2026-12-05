@@ -40,11 +40,28 @@
   button.rec { background:#4a1c1c; border-color:#7a2d2d; }
   #msg { color:var(--warn); }
   .grow { flex:1 1 400px; min-width:0; }
+  .tabs { display:flex; gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .tabs button { border:0; border-radius:0; padding:6px 16px; background:transparent; color:var(--muted); font-weight:600; }
+  .tabs button.on { background:#2b3a4c; color:var(--text); }
+  #rdet { flex:0 0 260px; display:flex; flex-direction:column; justify-content:center; align-items:center;
+          border-radius:8px; min-height:120px; background:#1d232b; color:var(--muted); text-align:center; padding:10px; }
+  #rdet b { font-size:44px; line-height:1.1; font-variant-numeric:tabular-nums; }
+  #rdet small { font-size:12px; color:var(--muted); }
+  #rdet.hit { background:#123049; color:var(--pos); }
+  #rprof { height:240px; }
+  #rhist { height:220px; image-rendering:pixelated; background:#000; border-radius:4px; }
+  #rsweep { height:150px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; }
+  .seg button.on { background:#2b3a4c; }
+  .hint { color:var(--muted); font-size:13px; margin:6px 0 0; }
 </style>
 </head>
 <body>
 <header>
   <h1>Radar 2,4 GHz</h1>
+  <nav class="tabs"><button data-m="doppler" class="on">Doppler</button><button data-m="range">Odległość</button></nav>
+  <span id="stats-doppler" style="display:contents">
   <span class="stat">źródło: <b id="s-src">—</b></span>
   <span class="stat">przeciek: <b id="s-leak">—</b> dBFS</span>
   <span class="stat">clip: <b id="s-clip">—</b> %</span>
@@ -54,9 +71,51 @@
   <span class="stat">DSP: <b id="s-ms">—</b> ms/blok</span>
   <span class="stat" title="blok + pół okna spektrogramu + obliczenia (bez bufora mostka)">opóźnienie: <b id="s-lat">—</b> ms</span>
   <span class="stat" title="średni czas czekania na blok danych; ≈ długość bloku = dane na bieżąco, ≈ 0 = zaległości w buforze">czekanie na dane: <b id="s-wait">—</b> ms</span>
+  </span>
+  <span id="stats-range" style="display:none">
+  <span class="stat">przemiatanie: <b id="r-sec">—</b> s</span>
+  <span class="stat">wzmocnienie: <b id="r-gain">—</b></span>
+  <span class="stat">clip: <b id="r-clip">—</b> %</span>
+  <span class="stat">korekta odległości: <b id="r-off">—</b> m</span>
+  </span>
   <span id="msg"></span>
 </header>
-<main>
+<main id="view-range" style="display:none">
+  <div class="row">
+    <div id="rdet"><b>—</b><small>czekam na pierwsze przemiatanie</small></div>
+    <div class="card grow">
+      <h2>Profil odległości: zmiana względem tła (dB); pik = cel</h2>
+      <canvas id="rprof"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Historia: odległość w kolejnych przemiataniach (jaśniej = silniejsza zmiana względem tła)</h2>
+    <canvas id="rhist"></canvas>
+  </div>
+  <div class="row">
+    <div class="card grow">
+      <h2>Moc tonu w krokach przemiatania (dBFS): scena i tło</h2>
+      <canvas id="rsweep"></canvas>
+      <div class="legend"><span><i style="background:var(--pos)"></i>ostatnie przemiatanie</span>
+        <span><i style="background:#888"></i>tło</span></div>
+    </div>
+    <div class="card" style="flex:1 1 320px">
+      <h2>Sterowanie</h2>
+      <div class="controls">
+        <span class="seg"><button id="v-static" class="on">statyczny</button><button id="v-track">śledzący</button></span>
+        <button id="bgbtn">Zapisz tło (pusta scena)</button>
+      </div>
+      <p class="hint" id="vhint">Statyczny: zapisz tło przy pustej scenie, potem postaw cel i stój nieruchomo na czas przemiatania.</p>
+      <div class="controls" style="margin-top:10px">
+        <label>cel stoi w odległości <input id="calr" type="text" value="2,00"> m</label>
+        <button id="calbtn">Kalibruj</button>
+        <button id="gainbtn">Dobierz wzmocnienie</button>
+      </div>
+      <p class="hint" id="rinfo"></p>
+    </div>
+  </div>
+</main>
+<main id="view-doppler">
   <div class="row">
     <div id="det" class="det-brak">—<small>czekam na dane</small></div>
     <div class="card grow">
@@ -238,12 +297,154 @@ function updateStatus(m) {
   $("msg").textContent = "";
 }
 
+// ================= tryb odległości =================
+let viewMode = "doppler", lastRange = null, rhImg = null;
+const RMAX = 15, RCOL = 8;                        // zakres osi [m], szerokość kolumny historii [px]
+function showMode(m) {
+  viewMode = m;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  $("view-doppler").style.display = m === "doppler" ? "" : "none";
+  $("view-range").style.display = m === "range" ? "" : "none";
+  $("stats-doppler").style.display = m === "doppler" ? "contents" : "none";
+  $("stats-range").style.display = m === "range" ? "contents" : "none";
+  if (m === "doppler" && cfg) { queue.length = 0; setupWaterfall(); }
+  if (m === "range") { setupRangeHist(); if (lastRange) drawRange(lastRange); }
+}
+async function post(url) {
+  try { const r = await fetch(url, { method: "POST" }); return await r.json(); }
+  catch (e) { return { ok: false, msg: String(e) }; }
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = async () => {
+  if (b.dataset.m === viewMode) return;
+  $("msg").textContent = "przełączam tryb…";
+  const j = await post("mode?m=" + b.dataset.m);
+  if (!j.ok) $("msg").textContent = j.msg || "nie udało się przełączyć";
+});
+function setVariant(v) {
+  $("v-static").classList.toggle("on", v === "static"); $("v-track").classList.toggle("on", v === "track");
+  $("bgbtn").disabled = v === "track";
+  $("vhint").textContent = v === "static"
+    ? "Statyczny: zapisz tło przy pustej scenie, potem postaw cel i stój nieruchomo na czas przemiatania."
+    : "Śledzący: tło samo dochodzi do sceny (~4 przemiatania). Widać, gdzie coś nowego stanęło lub się przestawiło; po chwili bezruchu cel znika z profilu.";
+}
+$("v-static").onclick = async () => { await post("range/variant?v=static"); setVariant("static"); };
+$("v-track").onclick = async () => { await post("range/variant?v=track"); setVariant("track"); };
+$("bgbtn").onclick = async () => { await post("range/bg"); $("rinfo").textContent = "Tło zostanie zapisane z najbliższego pełnego przemiatania – scena ma być pusta."; };
+$("gainbtn").onclick = async () => { await post("range/gain"); $("rinfo").textContent = "Dobieram wzmocnienie od nowa; tło trzeba zapisać ponownie."; };
+$("calbtn").onclick = async () => {
+  const j = await post("range/cal?r=" + encodeURIComponent($("calr").value));
+  $("rinfo").textContent = j.ok ? `Skalibrowano: korekta ${j.offset.toFixed(2)} m (zapisana na Pi).` : (j.msg || "kalibracja nieudana");
+};
+
+function xyChart(canvas, series, o) {
+  const d = sizeCanvas(canvas), ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  const L = Math.round(AXL * d), R = W - Math.round(16 * d), T = Math.round(8 * d), B = H - Math.round(22 * d);
+  ctx.fillStyle = "#171b21"; ctx.fillRect(0, 0, W, H);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const v of s.y) if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (!isFinite(lo)) return;
+  if (o.hline != null) { lo = Math.min(lo, o.hline); hi = Math.max(hi, o.hline); }
+  const pad = Math.max(1, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const X = x => L + (x - o.x0) / (o.x1 - o.x0) * (R - L), Y = v => B - (v - lo) / (hi - lo) * (B - T);
+  ctx.font = `${11 * d}px system-ui`; ctx.fillStyle = "#8893a1"; ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(v.toFixed(0), L - 4 * d, y + 4 * d);
+  }
+  ctx.textAlign = "center";
+  for (const x of o.ticks) { ctx.fillText(o.fmt(x), X(x), H - 6 * d); }
+  if (o.hline != null) {
+    ctx.setLineDash([5 * d, 4 * d]); ctx.strokeStyle = "#8893a1"; ctx.beginPath();
+    ctx.moveTo(L, Y(o.hline)); ctx.lineTo(R, Y(o.hline)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = (s.w || 1.5) * d; ctx.beginPath();
+    s.x.forEach((x, i) => { const px = X(x), py = Y(s.y[i]); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke();
+  }
+  if (o.marker) {
+    const px = X(o.marker[0]), py = Y(o.marker[1]);
+    ctx.fillStyle = "#4fb3ff"; ctx.beginPath(); ctx.arc(px, py, 5 * d, 0, 7); ctx.fill();
+    ctx.fillStyle = "#d8dee6"; ctx.textAlign = px > (L + R) / 2 ? "right" : "left";
+    ctx.fillText(o.markerLabel, px + (ctx.textAlign === "left" ? 9 : -9) * d, py - 8 * d);
+  }
+}
+function setupRangeHist() {
+  const c = $("rhist"); sizeCanvas(c);
+  const old = rhImg; rhImg = document.createElement("canvas");
+  rhImg.width = Math.max(1, c.width - Math.round((AXL + 16) * (window.devicePixelRatio || 1))); rhImg.height = c.height;
+  const g = rhImg.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, rhImg.width, rhImg.height);
+  if (old) g.drawImage(old, rhImg.width - old.width, 0);
+  drawRangeHist();
+}
+function pushRangeCol(m) {
+  if (!rhImg || !m.prof) return;
+  const g = rhImg.getContext("2d"), W = rhImg.width, H = rhImg.height, d = window.devicePixelRatio || 1, cw = Math.round(RCOL * d);
+  g.drawImage(rhImg, -cw, 0);
+  const sorted = [...m.prof].sort((p, q) => p - q), med = sorted[Math.floor(sorted.length / 2)];
+  const img = g.createImageData(cw, H);
+  for (let y = 0; y < H; y++) {
+    const r = (H - 1 - y) / H * RMAX, j = Math.round((r - m.r0) / m.dr);
+    const v = j >= 0 && j < m.prof.length ? (m.prof[j] - med) / 30 : 0;
+    const [rr, gg, bb] = cmap(v);
+    for (let x = 0; x < cw; x++) { const k = 4 * (y * cw + x); img.data[k] = rr; img.data[k + 1] = gg; img.data[k + 2] = bb; img.data[k + 3] = 255; }
+  }
+  g.putImageData(img, W - cw, 0);
+  if (m.det) { g.fillStyle = "#fff"; g.fillRect(W - cw, H - 1 - m.peak / RMAX * H - d, cw, 2 * d); }
+}
+function drawRangeHist() {
+  const c = $("rhist"), ctx = c.getContext("2d"), d = window.devicePixelRatio || 1, L = Math.round(AXL * d);
+  ctx.fillStyle = "#171b21"; ctx.fillRect(0, 0, c.width, c.height);
+  if (rhImg) ctx.drawImage(rhImg, L, 0);
+  ctx.font = `${11 * d}px system-ui`; ctx.fillStyle = "#8893a1"; ctx.textAlign = "right";
+  for (let r = 0; r <= RMAX; r += 3) { const y = c.height - r / RMAX * c.height; ctx.fillText(`${r} m`, L - 4 * d, Math.min(c.height - 2 * d, Math.max(10 * d, y + 4 * d))); }
+}
+function drawRange(m) {
+  if (m.prof) {
+    const R = m.prof.map((_, i) => m.r0 + i * m.dr);
+    const s = m.prof.filter((_, i) => R[i] >= 0.8).sort((p, q) => p - q), med = s[Math.floor(s.length / 2)];
+    xyChart($("rprof"), [{ x: R, y: m.prof, color: "#4fb3ff", w: 2 }],
+      { x0: 0, x1: RMAX, ticks: [0, 2, 4, 6, 8, 10, 12, 14], fmt: x => x + " m", hline: med + m.snr_thr,
+        marker: m.det ? [m.peak, m.prof[Math.round((m.peak - m.r0) / m.dr)] ?? med] : null,
+        markerLabel: m.det ? `${m.peak.toFixed(2).replace(".", ",")} m` : "" });
+  }
+  const f = m.chans.map(k => 2400 + k);
+  const ser = [{ x: f, y: m.p_db, color: "#4fb3ff" }];
+  if (m.bg_db) ser.unshift({ x: f, y: m.bg_db, color: "#888", w: 1 });
+  xyChart($("rsweep"), ser, { x0: 2400, x1: 2484, ticks: [2400, 2420, 2440, 2460, 2480], fmt: x => x + " MHz" });
+}
+function onRange(m) {
+  lastRange = m;
+  $("r-sec").textContent = m.seconds.toFixed(1); $("r-gain").textContent = m.gain;
+  $("r-clip").textContent = m.clip.toFixed(2); $("r-clip").style.color = m.clip > 0.1 ? "var(--bad)" : "";
+  $("r-off").textContent = (m.offset >= 0 ? "+" : "") + m.offset.toFixed(2);
+  const box = $("rdet");
+  if (!m.has_bg) { box.className = ""; box.innerHTML = `<b>—</b><small>brak tła: przy pustej scenie kliknij „Zapisz tło”</small>`; }
+  else if (!m.prof) { box.className = ""; box.innerHTML = `<b>—</b><small>tło zapisane, czekam na kolejne przemiatanie</small>`; }
+  else if (m.det) { box.className = "hit"; box.innerHTML = `<b>${m.peak.toFixed(1).replace(".", ",")} m</b><small>cel ${m.snr.toFixed(0)} dB nad tłem profilu</small>`; }
+  else { box.className = ""; box.innerHTML = `<b>brak celu</b><small>najsilniejszy pik ${m.snr.toFixed(0)} dB (próg ${m.snr_thr} dB)</small>`; }
+  pushRangeCol(m);
+  if (viewMode === "range") { drawRange(m); drawRangeHist(); }
+  setVariant(m.variant);
+}
+
 function connect() {
   const es = new EventSource("events");
   es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.type === "config") { cfg = m; setupWaterfall(); $("recbtn").disabled = !cfg.live; }
-    else if (m.type === "data" && cfg) onData(m);
+    if (m.type === "config") {
+      cfg = m; $("recbtn").disabled = !cfg.live;
+      document.querySelector('.tabs button[data-m="range"]').disabled = !cfg.live;
+      setVariant(m.variant || "static"); showMode(m.mode || "doppler");
+    }
+    else if (m.type === "mode") { showMode(m.mode); $("msg").textContent = ""; }
+    else if (m.type === "data" && cfg) { if (viewMode !== "doppler") showMode("doppler"); onData(m); }
+    else if (m.type === "range") { if (viewMode !== "range") showMode("range"); $("msg").textContent = ""; onRange(m); }
+    else if (m.type === "range_progress") {
+      if (viewMode !== "range") showMode("range");
+      $("msg").textContent = m.msg || `przemiatanie ${m.i}/${m.n}`;
+    }
     else if (m.type === "error") $("msg").textContent = m.msg;
   };
   es.onerror = () => { $("msg").textContent = "brak połączenia z Pi – ponawiam…"; };
@@ -254,7 +455,10 @@ $("recbtn").onclick = async () => {
   const j = await r.json();
   if (on) $("recinfo").textContent = j.ok ? "zapisano " + j.path : "nic nie nagrano";
 };
-window.addEventListener("resize", () => { if (cfg) setupWaterfall(); });
+window.addEventListener("resize", () => {
+  if (cfg && viewMode === "doppler") setupWaterfall();
+  if (viewMode === "range") { setupRangeHist(); if (lastRange) drawRange(lastRange); }
+});
 connect();
 </script>
 </body>
