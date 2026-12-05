@@ -1,7 +1,7 @@
 """DSP radaru CW na Raspberry Pi - wersja strumieniowa (stan zachowany miedzy blokami).
 
 Wejscie: bloki IQ 250 kS/s (complex64) z rtl_tcp. Lancuch:
-  IQ fix -> mieszanie zgrubne (ton przecieku -> 0 Hz) -> decymacja 500x -> PLL na przecieku
+  IQ fix -> mieszanie sledzace (ton przecieku -> 0 Hz, co blok) -> decymacja 500x -> PLL na przecieku
   -> (a) MTI + spektrogram Dopplera  (b) amplituda |y| do oddechu
 """
 import math
@@ -18,8 +18,10 @@ def iq_fix(x):
     return (I + 1j * Q).astype(np.complex64)
 
 
-def find_tone(x, fs, n=1 << 16):
-    """Czestotliwosc najsilniejszego tonu (przecieku), interpolacja paraboliczna."""
+def find_tone(x, fs, n=None):
+    """Czestotliwosc najsilniejszego tonu (przecieku), interpolacja paraboliczna.
+    n = liczba probek z poczatku x (domyslnie caly x)."""
+    n = len(x) if n is None else min(n, len(x))
     X = 20 * np.log10(np.abs(np.fft.fft(x[:n] * np.hanning(n))) + 1e-12)
     i = int(np.argmax(X))
     a, b, c = X[i - 1], X[i], X[(i + 1) % n]
@@ -28,15 +30,28 @@ def find_tone(x, fs, n=1 << 16):
 
 
 class Mixer:
-    """Mnozenie przez exp(-j2*pi*f0*t) z ciagla faza miedzy blokami."""
-    def __init__(self, f0, fs):
-        self.f0, self.fs, self.ph = f0, fs, 0.0
+    """Mieszacz sledzacy przeciek: mnozenie przez exp(-j*phi(t)) z ciagla faza miedzy blokami.
+
+    Ton przecieku dryfuje (zmierzone 1-5 kHz/min = do ok. 80 Hz/s po wlaczeniu nadajnika),
+    wiec staly f0 z pierwszego bloku po kilku sekundach wyprowadza go poza filtr 200 Hz,
+    a PLL o pasmie 2 Hz nie nadaza za takim narostem. Dlatego w kazdym bloku czestotliwosc
+    mierzona jest osobno w obu polowkach i mieszacz odejmuje liniowy chirp f(t) = f_a + rate*t;
+    PLL dostaje tylko male resztki.
+    """
+    def __init__(self, fs):
+        self.fs, self.ph = fs, 0.0
+        self.f0 = None      # ostatnia zmierzona czestotliwosc przecieku [Hz] (diagnostyka)
+        self.rate = 0.0     # ostatni narost czestotliwosci [Hz/s] (diagnostyka)
 
     def __call__(self, x):
-        dph = 2 * np.pi * self.f0 / self.fs
-        lo = np.exp(-1j * (self.ph + dph * np.arange(len(x))))
-        self.ph = (self.ph + dph * len(x)) % (2 * np.pi)
-        return x * lo
+        n, h = len(x), len(x) // 2
+        fa, fb = find_tone(x[:h], self.fs), find_tone(x[h:], self.fs)
+        self.rate = (fb - fa) / (h / self.fs)
+        t = np.arange(n) / self.fs - h / 2 / self.fs           # czas wzgledem srodka 1. polowki
+        ph = self.ph + 2 * np.pi * np.cumsum(fa + self.rate * t) / self.fs
+        self.ph = float(ph[-1] % (2 * np.pi))
+        self.f0 = fb
+        return x * np.exp(-1j * ph)
 
 
 class Decim:
@@ -89,7 +104,7 @@ class HP:
 class RadarDSP:
     def __init__(self, fs=250e3, pll_bw=2.0, mti_fc=3.0):
         self.fs, self.fd = fs, fs / 500                # 500 S/s po decymacji
-        self.mix = None
+        self.mix = Mixer(fs)
         self.d1 = Decim(10e3, fs, 10)                  # 250k -> 25k
         self.d2 = Decim(200, fs / 10, 50)              # 25k  -> 500
         self.pll = PLL(pll_bw, self.fd)
@@ -98,8 +113,6 @@ class RadarDSP:
     def process(self, x):
         """Blok IQ 250 kS/s -> (z: zespolony po PLL, m: po MTI), oba 500 S/s."""
         x = iq_fix(x)
-        if self.mix is None:
-            self.mix = Mixer(find_tone(x, self.fs), self.fs)
-        y = self.d2(self.d1(self.mix(x)))
+        y =self.d2(self.d1(self.mix(x)))
         z = self.pll(y)
         return z, self.hp(z)

@@ -10,11 +10,26 @@
 #include <SPI.h>
 #include <RF24.h>
 
+#if defined(ARDUINO_XIAO_ESP32C3)
+// Seeed XIAO ESP32C3. Omijamy wszystkie piny rozruchowe: D0 (GPIO2), D8 (GPIO8), D9 (GPIO9).
+// nRF24 na D8/D9 ściągał je w dół przy resecie i C3 startował w trybie wgrywania (cisza na
+// serialu). Omijamy też D6/D7 (UART0). SPI w C3 przechodzi przez matrycę GPIO, więc piny są dowolne.
+#define PIN_SCK  D4   // GPIO6
+#define PIN_MISO D5   // GPIO7
+#define PIN_MOSI D10  // GPIO10
+#define PIN_CSN  D3   // GPIO5
+#define PIN_CE   D2   // GPIO4
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+// Pinout S3 na C3 trafia w piny pamięci flash (GPIO11–17) i zawiesza układ bez żadnego komunikatu
+#error "Wybierz plytke XIAO_ESP32C3 (Tools > Board), nie ogolne ESP32C3"
+#else
+// Poprzedni pinout (ESP32-S3)
 #define PIN_SCK  12
 #define PIN_MISO 13
 #define PIN_MOSI 11
 #define PIN_CSN  10
 #define PIN_CE   9
+#endif
 
 #define AUTOSTART        0    // 1 = nadawanie CW od razu po starcie
 #define DEFAULT_CHANNEL  83   // 2483 MHz – poza WiFi, wewnątrz ISM
@@ -80,9 +95,18 @@ void handleCommand(char *line) {
   }
 }
 
+void printBanner() {
+  Serial.println(radio.isPVariant() ? "INFO nRF24L01+" : "INFO uklad bez wariantu + (klon?)");
+  Serial.println("READY");
+}
+
 void setup() {
   Serial.begin(115200);
-  delay(1000);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(0);   // bez podłączonego hosta print nie blokuje (tryb beacona)
+#endif
+  uint32_t t0 = millis();
+  while (!Serial && millis() - t0 < 2000) delay(10);   // czekamy chwilę na otwarcie portu
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CSN);
 
@@ -96,16 +120,20 @@ void setup() {
   radio.stopListening();
   radio.powerDown();
 
-  // Klony (np. Si24R1) zwykle nie są wykrywane jako wariant „+”; nośną sprawdzić w ESP-WebSDR
-  Serial.println(radio.isPVariant() ? "INFO nRF24L01+" : "INFO uklad bez wariantu + (klon?)");
-
 #if AUTOSTART
   carrierStart(DEFAULT_CHANNEL, DEFAULT_POWER);
 #endif
-  Serial.println("READY");
+  // Klony (np. Si24R1) zwykle nie są wykrywane jako wariant „+”; nośną sprawdzić w ESP-WebSDR
+  printBanner();
 }
 
 void loop() {
+  // Komunikaty ze startu giną, jeśli port otwarto później – powtarzamy je po każdym otwarciu portu
+  static bool wasConnected = true;
+  bool connected = (bool)Serial;
+  if (connected && !wasConnected) printBanner();
+  wasConnected = connected;
+
   static char buf[48];
   static uint8_t len = 0;
   static bool overflow = false;
