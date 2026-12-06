@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rabyte: radar 2,4 GHz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: dokumentacja techniczna dla jury, czytana przez osobę spoza projektu
+   IDEA plakat laboratoryjny / karta katalogowa urządzenia: wniosek na górze, potem budowa i liczby
+   PICTURE mapa zasięgu z góry w pierwszym ekranie, dalej schematy, CAD i wykresy z repo
+   COLOUR oxford blue #0b1f4b w pasie tytułowym, białe panele, magenta #d0105a dla wyników; druk na białym
+   TYPE Red Hat Display 700 + Red Hat Text, Red Hat Mono dla pinów i komend
+   LAYOUT pas tytułowy z wnioskiem i kluczowymi liczbami obok mapy zasięgu; sekcje z rysunkiem obok tekstu; tabele */
+:root{color-scheme:light;--bg:#f4f6fa;--panel:#fff;--ink:#0b1630;--muted:#55607a;--rule:#d9deea;--band:#0b1f4b;--acc:#d0105a;--soft:#eef2fb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,48px)}
+h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
+h3{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:75ch}
+code,.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:.92em}
+.band{padding-block:clamp(26px,4vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--band);color:#fff}
+.top .meta{color:#b9c4de;margin:10px 0 0}
+.top .lead{font-size:clamp(17px,1.6vw,20px);color:#e3e8f5;margin-top:16px;max-width:60ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:center}
+.hero img{width:100%;border-radius:8px;display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:2px;margin-top:24px;background:#24407e;border:2px solid #24407e;border-radius:6px;overflow:hidden}
+.kpi{background:var(--band);padding:12px 14px}
+.kpi b{display:block;font:700 clamp(22px,2.4vw,30px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{color:#b9c4de;font-size:13.5px}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14.5px;padding:12px max(5vw,16px);background:#fff;border-bottom:1px solid var(--rule)}
+nav.toc a{color:var(--band);text-decoration:none;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:clamp(14px,2vw,24px)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+.cols.w{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+figure{margin:0}
+figure img{width:100%;display:block;border-radius:6px;background:#fff}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13.5px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.st{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.z{background:#e3f6ef;color:#0b6b50}.m{background:#e7effc;color:#1d4f9c}.s{background:#fff1e3;color:#9a4a07}.p{background:#fbe6ef;color:#a00d47}
+.note{color:var(--muted);font-size:14.5px}
+ul{margin:6px 0 12px;padding-left:20px}li{margin:4px 0}
+.sec{margin-top:clamp(10px,2vw,20px)}
+.callout{border-left:4px solid var(--acc);background:#fff;padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+footer{color:var(--muted);font-size:14px}
+@media(max-width:860px){.hero,.cols,.cols.w{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted)}}
+@page{size:A4;margin:12mm}
+@media print{.hero,.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}.cols.w{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important}figure img{max-height:105mm;object-fit:contain}.hero figure img{max-height:120mm}body{background:#fff;font-size:12px}h1{font-size:30px}h2{font-size:21px}.band{padding:14px 0}.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}nav.toc{display:none}figure{break-inside:avoid}h2,h3{break-after:avoid}tr{break-inside:avoid}.kpi,.kpis,.st{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap hero">
+ <div>
+  <h1>Radar 2,4 GHz, który widzi ruch i oddech przez dym i ciemność</h1>
+  <p class="meta">Drużyna Rabyte · Best Hacking League 2026, kategoria Hardware · dokumentacja techniczna, 6 grudnia 2026</p>
+  <p class="lead">Z tanich modułów radiowych (nRF24L01+, ESP32, Raspberry Pi) zbudowaliśmy działający radar Dopplerowski. Wykrywa idącego człowieka do około 5 m, oddech osoby nieruchomej z 2–3 m, rozróżnia zbliżanie i oddalanie, a obraz pokazuje w przeglądarce z opóźnieniem około 0,24 s. Nie potrzebuje internetu, sieci komórkowej ani GPS i działa z powerbanku.</p>
+  <div class="kpis">
+   <div class="kpi"><b>~5 m</b><span>idący człowiek, zmierzone</span></div>
+   <div class="kpi"><b>2–3 m</b><span>oddech, zmierzone</span></div>
+   <div class="kpi"><b>0,24 s</b><span>opóźnienie obrazu</span></div>
+   <div class="kpi"><b>&lt; 2 mW</b><span>moc nadawania (EIRP)</span></div>
+   <div class="kpi"><b>~800 zł</b><span>koszt części (szacunek)</span></div>
+  </div>
+ </div>
+ <figure><img src="rysunki/mapa_zasiegu_ciemny.png" alt="Mapa zasięgu radaru z góry: pierścienie zasięgu dla człowieka, oddechu i drona">
+ <figcaption style="color:#b9c4de">Rys. 1. Zasięg wykrycia z góry: zmierzony dziś, po ekranie między antenami i w wariancie rozwojowym. Reflektor na obrotnicy omiata 360°.</figcaption></figure>
+</div></header>
+
+<nav class="toc" aria-label="Spis treści">
+ <a href="#opis">1. Opis projektu</a><a href="#wymagania">2. Wymagania zadania</a><a href="#czesci">3. Części</a><a href="#mechanika">4. Mechanika</a><a href="#elektronika">5. Elektronika</a><a href="#oprogramowanie">6. Oprogramowanie</a><a href="#osiagi">7. Osiągi</a><a href="#odpornosc">8. Odporność i energia</a><a href="#wytwarzanie">9. Wykonanie</a><a href="#rozwoj">10. Rozwój</a><a href="#repo">11. Repozytorium</a>
+</nav>
+
+<section class="band" id="opis"><div class="wrap">
+ <h2>1. Opis projektu: radar z części za kilkaset złotych</h2>
+ <div class="cols">
+  <div>
+   <h3>Problem</h3>
+   <p>W kryzysie (blackout, powódź, zawalenie budynku, pożar, atak dronów) najpierw znika prąd z sieci, internet i łączność komórkowa. Dym, pył, ciemność i gruz oślepiają kamery i ludzkie oczy. Ratownik nie wie, czy w zadymionym pokoju ktoś się porusza albo oddycha. Obsługa schronu nie wie, czy ktoś zbliża się do wejścia albo czy nad obiektem wisi dron. Profesjonalne radary ratownicze i systemy antydronowe kosztują dziesiątki tysięcy złotych i więcej, więc w kryzysie jest ich za mało.</p>
+   <h3>Rozwiązanie</h3>
+   <p>Tani, autonomiczny węzeł radarowy. Fala radiowa 2,4 GHz przechodzi przez dym i ciemność, a echo od poruszającego się celu zmienia częstotliwość (efekt Dopplera). Z tej zmiany radar wylicza prędkość i kierunek ruchu, a z drobnych zmian fazy i amplitudy wykrywa oddech. Reflektor na obrotnicy pozwala omiatać otoczenie, a tryb przemiatania częstotliwości daje zgrubną odległość. Całość działa lokalnie: Raspberry Pi liczy i serwuje obraz do dowolnej przeglądarki w telefonie lub tablecie.</p>
+  </div>
+  <div>
+   <h3>Zasada działania</h3>
+   <ol>
+    <li><b>Nadawanie.</b> nRF24L01+ nadaje ciągłą nośną 2483 MHz (λ = 12,1 cm) z mocą −18 dBm, na skraju pasma ISM i poza kanałami Wi-Fi.</li>
+    <li><b>Odbiór.</b> ESP32-S3 z firmware ESP-SDR działa jak odbiornik radiowy SDR i przesyła surowe próbki IQ (250 tys./s) po USB do Raspberry Pi.</li>
+    <li><b>Przeciek jako wzorzec.</b> Część fali przechodzi z anteny nadawczej prosto do odbiorczej. Zamiast z nią walczyć, używamy jej jako referencji fazy: odejmuje ona dryf kwarców obu tanich modułów.</li>
+    <li><b>Doppler.</b> Echo celu poruszającego się z prędkością v jest przesunięte o 2v/λ, czyli 16,6 Hz na każdy 1 m/s. Ściany i meble dają 0 Hz i są odfiltrowane.</li>
+    <li><b>Obraz.</b> Spektrogram co 50 ms, detekcja „zbliża się / oddala”, kanał oddechu, przeglądarka odświeżana 10 razy na sekundę.</li>
+    <li><b>Odległość i kierunek.</b> Przemiatanie nadajnika po kanałach 2401–2483 MHz daje profil odległości (SFCW). Obrót reflektora daje kierunek.</li>
+   </ol>
+  </div>
+ </div>
+ <figure class="panel sec"><img src="rysunki/schemat_blokowy_jasny.png" alt="Schemat blokowy: tor sygnału od nadajnika przez scenę i odbiornik do przetwarzania na Raspberry Pi">
+ <figcaption>Rys. 2. Przepływ sygnału. Górny rząd to sprzęt i fale radiowe, dolny to przetwarzanie na Raspberry Pi w blokach 0,1 s.</figcaption></figure>
+</div></section>
+
+<section class="band" id="wymagania" style="padding-top:0"><div class="wrap">
+ <h2>2. Wymagania zadania: jak je spełniamy</h2>
+ <div class="panel scroll"><table class="stack">
+  <thead><tr><th>Wymaganie (Zadanie HW)</th><th>Realizacja w projekcie</th></tr></thead>
+  <tbody>
+   <tr><td>Platforma Arduino / Raspberry Pi lub zamiennik</td><td>Raspberry Pi (przetwarzanie, interfejs) + mikrokontrolery ESP32-S3, XIAO ESP32-C3, 2× Raspberry Pi Pico W (środowisko Arduino / PlatformIO)</td></tr>
+   <tr><td>Minimum 2 różne czujniki</td><td>Odbiornik radarowy 2,4 GHz (ESP32-S3 SDR); kontaktron (znacznik pozycji zerowej obrotnicy); IMU MPU6050 (przyspieszenie, obrót); odbiornik GPS GY-GPS6MU2</td></tr>
+   <tr><td>Minimum 1 element wykonawczy lub moduł komunikacji bezprzewodowej</td><td>Silnik krokowy z mostkiem L298N obracający reflektor; nadajnik radiowy nRF24L01+; Wi-Fi (Pico W, Raspberry Pi) do podglądu w przeglądarce</td></tr>
+   <tr><td>Praca bez 230 V i bez internetu</td><td>Zasilanie 5 V z powerbanku lub akumulatora; całe przetwarzanie lokalnie na Pi; interfejs przez lokalną sieć lub kabel, bez chmury</td></tr>
+   <tr><td>Fuzja danych i automatyzacja reakcji</td><td>Radar + obrotnica (kierunek) + SFCW (odległość) + IMU/GPS (ruch własny i położenie urządzenia); auto-dobór wzmocnienia, automatyczne bazowanie obrotnicy, uczenie tła sceny</td></tr>
+  </tbody>
+ </table></div>
+</div></section>
+
+<section class="band pb" id="czesci" style="padding-top:0"><div class="wrap">
+ <h2>3. Spis części: około 800 zł za cały prototyp</h2>
+ <div class="panel scroll"><table class="stack">
+  <thead><tr><th>Element</th><th>Model</th><th>Szt.</th><th>Funkcja</th><th>Interfejs</th><th>Cena [zł]*</th></tr></thead>
+  <tbody>
+   <tr><td>Komputer</td><td>Raspberry Pi (model do uzupełnienia)</td><td class="n">1</td><td>DSP, serwer WWW, sterowanie</td><td>USB, Wi-Fi</td><td class="n">250</td></tr>
+   <tr><td>Odbiornik SDR</td><td>ESP32-S3-DevKit N8R8, firmware ESP-SDR</td><td class="n">1</td><td>odbiór IQ 2,4 GHz</td><td>USB</td><td class="n">55</td></tr>
+   <tr><td>Sterownik nadajnika</td><td>Seeed XIAO ESP32-C3</td><td class="n">1</td><td>komendy z Pi → SPI</td><td>USB, SPI</td><td class="n">30</td></tr>
+   <tr><td>Nadajnik</td><td>nRF24L01+</td><td class="n">1</td><td>ciągła nośna 2483 MHz</td><td>SPI</td><td class="n">10</td></tr>
+   <tr><td>Sterownik obrotnicy</td><td>Raspberry Pi Pico W</td><td class="n">1</td><td>ruch, bazowanie</td><td>USB, GPIO</td><td class="n">35</td></tr>
+   <tr><td>Mostek H</td><td>L298N</td><td class="n">1</td><td>prąd cewek silnika</td><td>GPIO + PWM</td><td class="n">15</td></tr>
+   <tr><td>Silnik</td><td>krokowy bipolarny 1,8° (NEMA17)</td><td class="n">1</td><td>obrót reflektora</td><td>2 cewki</td><td class="n">50</td></tr>
+   <tr><td>Czujnik pozycji</td><td>kontaktron + magnes</td><td class="n">1</td><td>pozycja 0°</td><td>GPIO</td><td class="n">5</td></tr>
+   <tr><td>Lokalizator</td><td>Raspberry Pi Pico W</td><td class="n">1</td><td>IMU + GPS, strona WWW</td><td>Wi-Fi</td><td class="n">35</td></tr>
+   <tr><td>GPS</td><td>GY-GPS6MU2</td><td class="n">1</td><td>położenie urządzenia</td><td>UART 9600</td><td class="n">40</td></tr>
+   <tr><td>IMU</td><td>MPU6050</td><td class="n">1</td><td>ruch własny urządzenia</td><td>I²C</td><td class="n">15</td></tr>
+   <tr><td>Konstrukcja</td><td>części drukowane 3D (podstawa Ø230, reflektor, wieniec zębaty, zębnik)</td><td class="n">kpl.</td><td>obudowa, obrotnica</td><td>—</td><td class="n">60</td></tr>
+   <tr><td>Reflektor</td><td>warstwa przewodząca na ściankach reflektora kątowego</td><td class="n">kpl.</td><td>kierunkowość anteny</td><td>—</td><td class="n">10</td></tr>
+   <tr><td>Tor RF i okablowanie</td><td>koncentryk, złącza SMA, przewody, kable USB</td><td class="n">kpl.</td><td>połączenia</td><td>—</td><td class="n">60</td></tr>
+   <tr><td>Zasilanie</td><td>powerbank 20 000 mAh + zasilanie silnika</td><td class="n">1</td><td>praca bez sieci 230 V</td><td>USB 5 V</td><td class="n">120</td></tr>
+   <tr><td><b>Razem</b></td><td></td><td></td><td></td><td></td><td class="n"><b>~790</b></td></tr>
+  </tbody>
+ </table></div>
+ <p class="note sec">* Ceny detaliczne w Polsce, szacunek zespołu; część elementów pochodzi ze sklepiku hackathonu. Dla porównania: radarowe detektory życia spod gruzów kosztują około 26–60 tys. USD (np. FINDER MK4, Tempest), a kamera termowizyjna dla straży około 5–10 tys. USD (ceny z ofert sklepów, źródła w <code>docs/research.md</code>).</p>
+</div></section>
+
+<section class="band" id="mechanika" style="padding-top:0"><div class="wrap">
+ <h2>4. Mechanika: obrotnica z reflektorem kątowym</h2>
+ <div class="cols w">
+  <figure class="panel"><img src="rysunki/cad_czesci.png" alt="Rendery części z modelu CAD: podstawa, reflektor kątowy, żebra, nogi, pokrywa, wieniec zębaty, zębnik, silnik">
+  <figcaption>Rys. 3. Części z modelu CAD (Onshape), wyrenderowane z plików STEP z repozytorium (<code>docs/render_cad.py</code>). Wymiary to obrys każdej części.</figcaption></figure>
+  <div>
+   <p>Konstrukcję zaprojektowaliśmy w Onshape. Składa się z trzech zespołów:</p>
+   <ul>
+    <li><b>Podstawa:</b> tarcza Ø230 mm na trzech nogach, z gniazdami pod elektronikę i silnik.</li>
+    <li><b>Napęd:</b> silnik krokowy NEMA17 z zębnikiem 16 zębów (moduł ≈ 2) zazębiony z wieńcem o uzębieniu wewnętrznym Ø190 mm. Przekładnia zwiększa moment i rozdzielczość kątową. Kontaktron z magnesem wyznacza pozycję zerową.</li>
+    <li><b>Część obrotowa:</b> reflektor kątowy 90° (dwie ścianki około 160×130 mm) skupia wiązkę anteny w jednym kierunku. Trzy żebra i pokrywa Ø84 mm prowadzą anteny i przewody.</li>
+   </ul>
+   <figure class="panel"><img src="rysunki/cad_zlozenie_izo.png" alt="Widok poglądowy złożenia części we wspólnym układzie">
+   <figcaption>Rys. 4. Widok poglądowy części leżących we wspólnym układzie. Eksport STEP „część na plik” nie zachował położeń ze złożenia, więc rysunek jest orientacyjny.</figcaption></figure>
+  </div>
+ </div>
+ <p class="note sec">Pomiary wykonujemy na postoju obrotnicy: ruchomy reflektor tuż przy antenie dałby silne echo Dopplera. Po komendzie <code>DONE</code> odczekujemy około 0,2 s na wygaszenie drgań.</p>
+</div></section>
+
+<section class="band pb" id="elektronika" style="padding-top:0"><div class="wrap">
+ <h2>5. Elektronika: cztery mikrokontrolery wokół Raspberry Pi</h2>
+ <figure class="panel"><img src="rysunki/schemat_elektryczny_jasny.png" alt="Schemat połączeń elektrycznych z numerami pinów">
+ <figcaption>Rys. 5. Schemat połączeń. Numery pinów pochodzą z firmware w repozytorium: <code>esp-nosna/main/main.ino</code>, <code>obrotnica/obrotnica.ino</code>, <code>lokalizator/src/main.cpp</code>.</figcaption></figure>
+ <div class="cols sec">
+  <div class="panel scroll"><h3 style="margin-top:0">Tabela połączeń</h3><table>
+   <thead><tr><th>Od</th><th>Do</th><th>Sygnał</th></tr></thead>
+   <tbody>
+    <tr><td class="mono">XIAO D4 (GPIO6)</td><td class="mono">nRF24 SCK</td><td>SPI zegar</td></tr>
+    <tr><td class="mono">XIAO D5 (GPIO7)</td><td class="mono">nRF24 MISO</td><td>SPI dane</td></tr>
+    <tr><td class="mono">XIAO D10 (GPIO10)</td><td class="mono">nRF24 MOSI</td><td>SPI dane</td></tr>
+    <tr><td class="mono">XIAO D3 (GPIO5)</td><td class="mono">nRF24 CSN</td><td>wybór układu</td></tr>
+    <tr><td class="mono">XIAO D2 (GPIO4)</td><td class="mono">nRF24 CE</td><td>włączenie nadajnika</td></tr>
+    <tr><td class="mono">Pico GP2 / GP8</td><td class="mono">L298N ENA / ENB</td><td>PWM prądu cewek</td></tr>
+    <tr><td class="mono">Pico GP3, GP4</td><td class="mono">L298N IN1, IN2</td><td>cewka A</td></tr>
+    <tr><td class="mono">Pico GP6, GP7</td><td class="mono">L298N IN3, IN4</td><td>cewka B</td></tr>
+    <tr><td class="mono">Pico GP5</td><td class="mono">kontaktron → GND</td><td>pozycja 0° (pull-up)</td></tr>
+    <tr><td class="mono">Pico W GP16 / GP17</td><td class="mono">GPS RX / TX</td><td>UART 9600</td></tr>
+    <tr><td class="mono">Pico W GP26 / GP27</td><td class="mono">MPU6050 SDA / SCL</td><td>I²C</td></tr>
+    <tr><td class="mono">Pico W GP28</td><td class="mono">MPU6050 INT</td><td>przerwanie</td></tr>
+   </tbody></table></div>
+  <div>
+   <p>Raspberry Pi jest centrum: przez USB zasila i steruje trzema płytkami, a czwarta (lokalizator) łączy się przez Wi-Fi. Każdy mikrokontroler ma prosty protokół tekstowy, w którym każda komenda dostaje odpowiedź <code>OK</code> albo <code>ERR &lt;powód&gt;</code>. Dzięki temu każdy podzespół da się przetestować z terminala.</p>
+   <ul>
+    <li><b>Nadajnik</b> (XIAO + nRF24): <code>CW &lt;kanał&gt; &lt;moc&gt;</code>, <code>CH &lt;kanał&gt;</code> (krok przemiatania), <code>OFF</code>, <code>STATUS</code>. Kanał ograniczony do 83 (2483 MHz), czyli wewnątrz pasma ISM.</li>
+    <li><b>Odbiornik</b> (ESP32-S3, ESP-SDR): ciągły strumień IQ przez mostek <code>esp-sdr-bridge</code> (protokół rtl_tcp) albo zrzuty <code>CAP16</code> z sumą CRC32 w trybie odległości.</li>
+    <li><b>Obrotnica</b> (Pico W + L298N): <code>HOME</code>, <code>GOTO &lt;kąt&gt;</code>, <code>MOVE</code>, <code>STOP</code>, <code>POS?</code>; koniec ruchu sygnalizuje linia <code>DONE &lt;kąt&gt;</code>. Rampy przyspieszania, półkroki, osobny prąd ruchu i postoju.</li>
+    <li><b>Lokalizator</b> (Pico W + GPS + IMU): strona WWW pod <code>lokalizator.local</code>, dane JSON, nagrywanie logu CSV z przyspieszeniem, prędkością kątową, prędkością i położeniem z IMU oraz pozycją GPS.</li>
+   </ul>
+   <p class="note">Zworki ENA/ENB na L298N są zdjęte, bo prąd cewek ustawia PWM z Pico. Silnik ma osobne zasilanie ze wspólną masą.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="oprogramowanie" style="padding-top:0"><div class="wrap">
+ <h2>6. Oprogramowanie: przetwarzanie sygnału w Pythonie, obraz w przeglądarce</h2>
+ <div class="cols">
+  <div>
+   <h3>Tor Dopplera (<code>radar_dsp.py</code>, <code>radar_live.py</code>)</h3>
+   <ol>
+    <li><b>Korekcja IQ:</b> usuwa niezrównoważenie kanałów, które dawałoby lustrzanego „ducha” celu.</li>
+    <li><b>Mieszacz śledzący:</b> sprowadza ton przecieku do 0 Hz i podąża za dryfem kwarców.</li>
+    <li><b>Decymacja dwustopniowa:</b> 250 kS/s → 25 kS/s → 500 S/s, czyli około 50 dB zysku przetwarzania.</li>
+    <li><b>Pętla PLL 5 Hz</b> na fazie przecieku usuwa szum fazy wspólny dla nadajnika i odbiornika.</li>
+    <li><b>Filtr MTI 3 Hz</b> wycina nieruchome odbicia (ściany, meble).</li>
+    <li><b>Spektrogram</b> z oknem 0,26 s co 50 ms, detekcja energii ruchu „+” (zbliża się) i „−” (oddala się) względem tła z ostatnich 30 s.</li>
+    <li><b>Kanał oddechu:</b> amplituda sygnału bez filtru MTI (oddech to 0,2–0,5 Hz).</li>
+   </ol>
+  </div>
+  <div>
+   <h3>Tor odległości (<code>range_sfcw.py</code>)</h3>
+   <p>Nadajnik przeskakuje po kanałach 2401–2483 MHz co 1 MHz, a odbiornik stoi w kilku położeniach i mierzy moc tonu. Echo z opóźnieniem τ moduluje moc okresowo w funkcji częstotliwości, więc FFT po kanałach względem tła daje profil odległości. Rozdzielczość to c/2B ≈ 1,8 m. Kroki na zakłóceniach własnych ESP (2400, 2440, 2480 MHz) są pomijane i interpolowane, zrzuty walidowane sumą CRC, a wzmocnienie dobierane automatycznie na pięciu kanałach.</p>
+   <h3>Interfejs</h3>
+   <p><code>radar_live.py</code> uruchamia serwer WWW na porcie 8080 i strumieniuje dane do przeglądarki 10 razy na sekundę (Server-Sent Events). Zakładki „Doppler” i „Odległość” przełącza się jednym kliknięciem. Program sam zarządza sprzętem: włącza nośną, uruchamia mostek odbiornika, zapisuje tło, kalibruje i dobiera wzmocnienie. Przyciskiem „nagrywaj” zapisuje się surowe dane do późniejszej analizy.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band pb" id="osiagi" style="padding-top:0"><div class="wrap">
+ <h2>7. Osiągi: zasięg ogranicza izolacja anten, nie moc</h2>
+ <div class="cols w">
+  <figure class="panel"><img src="rysunki/echo_odleglosc_jasny.png" alt="Wykres poziomu echa w funkcji odległości z progami wykrycia">
+  <figcaption>Rys. 6. Poziom echa względem przecieku w funkcji odległości. Cel jest widoczny, dopóki jego linia leży nad progiem dla jego prędkości.</figcaption></figure>
+  <div>
+   <p>Echo słabnie jak R⁴. Zasięg nie zależy od samej mocy, tylko od tego, jak dobrze odizolowane są anteny i jaki mają zysk (stała K), bo szum fazy oscylatorów przechodzi razem z przeciekiem:</p>
+   <p class="callout"><b>E = K − 51,3 + 10·log σ − 40·log R</b> [dBc]<br><span class="note">K skalibrowaliśmy pomiarem 5.12.2026: idący człowiek (σ ≈ 1 m²) znika około 5 m, więc K ≈ 52 dB. Każde +10 dB izolacji lub zysku anten daje ×1,78 zasięgu.</span></p>
+   <figure><img src="rysunki/zasieg_cele_jasny.png" alt="Zasięg wykrycia dla człowieka, dłoni i dronów w trzech wariantach"><figcaption>Rys. 7. Zasięg dla różnych celów: dziś, po ekranie między antenami i z reflektorami narożnymi.</figcaption></figure>
+  </div>
+ </div>
+ <div class="panel scroll sec"><table class="stack">
+  <thead><tr><th>Parametr</th><th>Wartość</th><th>Status</th></tr></thead>
+  <tbody>
+   <tr><td>Idący człowiek</td><td>~5 m (po ekranie ~8 m)</td><td><span class="st z">zmierzone</span> <span class="st m">model</span></td></tr>
+   <tr><td>Oddech osoby nieruchomej</td><td>2–3 m, około 16 s uśredniania</td><td><span class="st z">zmierzone</span></td></tr>
+   <tr><td>Zakres prędkości</td><td>0,24–3,6 m/s w podglądzie (do ~9 m/s po zmianie ustawień)</td><td><span class="st z">zmierzone</span></td></tr>
+   <tr><td>Rozdzielczość prędkości</td><td>0,24 m/s (0,12 m/s przy dłuższym oknie)</td><td><span class="st m">model</span></td></tr>
+   <tr><td>Kierunek ruchu</td><td>zbliża się / oddala, lustro tłumione o ~21 dB</td><td><span class="st z">zmierzone</span></td></tr>
+   <tr><td>Opóźnienie obrazu</td><td>~240 ms</td><td><span class="st z">zmierzone</span></td></tr>
+   <tr><td>Odległość (SFCW)</td><td>rozdzielczość ~1,8 m, profil 1–15 m</td><td><span class="st s">działa w kodzie, dokładność do zmierzenia</span></td></tr>
+   <tr><td>Mały dron (σ ≈ 0,01 m²)</td><td>~2,5 m dziś, ~4 m po ekranie</td><td><span class="st m">model</span></td></tr>
+   <tr><td>Zasięg z reflektorami 2×8 dBi</td><td>człowiek ~20 m, dron σ 0,1 m² ~18 m</td><td><span class="st p">plan</span></td></tr>
+  </tbody>
+ </table></div>
+ <p class="note sec">Model obowiązuje dla celu na osi wiązki; ruch w bok radar widzi tylko w składowej v·cos θ. Echo człowieka zależy od postawy i ubrania (σ 0,3–2 m², czyli −25…+20% zasięgu). Wartości dla dronów są wstępne: σ z literatury, bez pomiaru.</p>
+</div></section>
+
+<section class="band" id="odpornosc" style="padding-top:0"><div class="wrap">
+ <h2>8. Odporność, energia i bezpieczeństwo</h2>
+ <div class="cols">
+  <div class="panel scroll"><h3 style="margin-top:0">Budżet mocy (szacunek, do zmierzenia)</h3><table>
+   <thead><tr><th>Podzespół</th><th>Moc</th></tr></thead>
+   <tbody>
+    <tr><td>Raspberry Pi z przetwarzaniem</td><td class="n">3–5 W</td></tr>
+    <tr><td>ESP32-S3 (odbiornik, strumień USB)</td><td class="n">~0,5 W</td></tr>
+    <tr><td>XIAO ESP32-C3 + nRF24 (nadajnik)</td><td class="n">~0,3 W</td></tr>
+    <tr><td>Obrotnica: postój / ruch</td><td class="n">1–4 / 3–8 W</td></tr>
+    <tr><td>Lokalizator (Pico W + GPS + IMU)</td><td class="n">~0,5 W</td></tr>
+    <tr><td><b>Radar bez obrotnicy</b></td><td class="n"><b>~4–7 W</b></td></tr>
+   </tbody></table>
+   <p class="note" style="margin-top:10px">Powerbank 20 000 mAh (~74 Wh) wystarcza na około 8–12 h ciągłej pracy bez obrotnicy. Obrotnicę można zatrzymać (<code>EN 0</code>) albo przejść na skan okresowy.</p></div>
+  <div>
+   <h3 style="margin-top:0">Odporność na błędy (w kodzie)</h3>
+   <ul>
+    <li>Walidacja zrzutów odbiornika sumą CRC32 i powtarzanie uszkodzonych.</li>
+    <li>Automatyczny dobór wzmocnienia z zapasem 20 dB przeciw przesterowaniu.</li>
+    <li>Ponowne otwarcie portu, gdy płytka się zresetuje; nadajnik czeka na <code>READY</code>.</li>
+    <li>Bazowanie obrotnicy na kontaktronie i programowe granice ruchu.</li>
+    <li>Tło sceny uczone automatycznie (tryb „śledzący”), więc nie trzeba pustej sceny.</li>
+   </ul>
+   <h3>Bezpieczeństwo i przepisy</h3>
+   <ul>
+    <li>Nadajemy w paśmie ISM 2400–2483,5 MHz; firmware nie pozwala wyjść powyżej 2483 MHz.</li>
+    <li>EIRP poniżej 2 mW, przy limicie 25 mW e.i.r.p. dla urządzeń wykrywania ruchu w tym paśmie (CEPT ERC/REC 70-03); moc pomijalna biologicznie.</li>
+    <li>Napięcia do 12 V; ruchoma obrotnica z ograniczonym prądem postoju.</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="wytwarzanie" style="padding-top:0"><div class="wrap">
+ <h2>9. Techniki wytwórcze: jak powstał prototyp w 24 h</h2>
+ <div class="cols">
+  <div>
+   <ul>
+    <li><b>Projekt mechaniki:</b> CAD w Onshape (złożenie z 19 plików STEP: podstawa, nogi, żebra, reflektor, pokrywa, przekładnia).</li>
+    <li><b>Wytwarzanie części:</b> druk 3D FDM. Koła zębate (zębnik 16 z i wieniec wewnętrzny) drukowane razem z konstrukcją, co daje przekładnię bez części kupnych.</li>
+    <li><b>Reflektor:</b> ścianki reflektora kątowego pokryte warstwą przewodzącą odbijającą falę 2,4 GHz.</li>
+    <li><b>Elektronika:</b> moduły łączone przewodami na goldpinach i lutowane; tor RF koncentrykiem ze złączami SMA; wszystkie płytki zasilane i komunikujące się po USB z Raspberry Pi.</li>
+    <li><b>Montaż:</b> połączenia śrubowe i sworznie w drukowanych gniazdach, silnik w gnieździe podstawy, kontaktron i magnes jako znacznik zera.</li>
+   </ul>
+  </div>
+  <div>
+   <ul>
+    <li><b>Firmware:</b> Arduino IDE i PlatformIO (Pico W z rdzeniem earlephilhower), biblioteka RF24.</li>
+    <li><b>Oprogramowanie:</b> Python 3 + NumPy na Raspberry Pi OS, serwer HTTP z biblioteki standardowej, interfejs w czystym HTML/JavaScript.</li>
+    <li><b>Narzędzia pomiarowe:</b> skrypty testów etapowych (<code>phase0_check.py</code>, <code>doppler_view.py</code>, <code>record.py</code>), nagrania surowych danych do analizy offline.</li>
+    <li><b>Praca zespołowa:</b> repozytorium Git na GitHubie, małe commity, osobne katalogi na każdy podzespół.</li>
+   </ul>
+   <p class="note">Materiał części drukowanych i reflektora oraz sposób mocowania anten zespół potwierdzi na prezentacji.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="rozwoj" style="padding-top:0"><div class="wrap">
+ <h2>10. Rozwój: od prototypu do węzła ratowniczego</h2>
+ <div class="panel scroll"><table class="stack">
+  <thead><tr><th>Krok</th><th>Co daje</th><th>Jak</th></tr></thead>
+  <tbody>
+   <tr><td>Ekran między antenami</td><td>+7,5–10,5 dB, zasięg człowieka ~8 m</td><td>blacha / absorber między TX a RX (zmierzony wpływ)</td></tr>
+   <tr><td>Reflektory narożne na obu antenach</td><td>+16 dB, ×2,5 zasięgu (~20 m)</td><td>2 × 8 dBi, wąska wiązka obracana obrotnicą</td></tr>
+   <tr><td>IMU na głowicy radaru</td><td>wersja ręczna dla strażaka</td><td>detekcja tylko gdy urządzenie stoi, kompensacja ruchu własnego z MPU6050</td></tr>
+   <tr><td>Alarmy bez ekranu</td><td>obsługa w stresie</td><td>dioda / buzzer / wibracja przy wykryciu ruchu lub oddechu</td></tr>
+   <tr><td>Mikro-Doppler wirników</td><td>odróżnienie drona od ptaka i człowieka</td><td>osobny tor DSP na surowym IQ (pasmo ±125 kHz zamiast ±250 Hz)</td></tr>
+   <tr><td>Sieć węzłów</td><td>pokrycie terenu, triangulacja</td><td>kilka tanich węzłów z łącznością bez internetu (np. ESP-NOW / LoRa)</td></tr>
+   <tr><td>Obudowa i zasilanie</td><td>praca w terenie</td><td>obudowa bryzgoszczelna, akumulator 12 V, panel słoneczny</td></tr>
+  </tbody>
+ </table></div>
+</div></section>
+
+<section class="band" id="repo" style="padding-top:0"><div class="wrap">
+ <h2>11. Repozytorium: gdzie co jest</h2>
+ <div class="panel scroll"><table class="stack">
+  <thead><tr><th>Ścieżka</th><th>Zawartość</th></tr></thead>
+  <tbody>
+   <tr><td class="mono">esp-nosna/main/main.ino</td><td>firmware nadajnika (XIAO ESP32-C3 + nRF24)</td></tr>
+   <tr><td class="mono">obrotnica/obrotnica.ino, obrotnica.py, obrotnica_term.py</td><td>firmware obrotnicy (Pico W) i klient na Pi</td></tr>
+   <tr><td class="mono">lokalizator/</td><td>firmware lokalizatora GPS + IMU (PlatformIO, Pico W)</td></tr>
+   <tr><td class="mono">radar_dsp.py, radar_live.py, radar_live.html</td><td>przetwarzanie sygnału i podgląd na żywo w przeglądarce</td></tr>
+   <tr><td class="mono">range_sfcw.py</td><td>pomiar odległości przemiataniem częstotliwości</td></tr>
+   <tr><td class="mono">tx.py, rtltcp.py, record.py, doppler_view.py, phase0_check.py</td><td>narzędzia: komendy nadajnika, klient rtl_tcp, nagrywanie, testy</td></tr>
+   <tr><td class="mono">setup_pi.sh, radar_up.sh, radar_down.sh</td><td>przygotowanie Raspberry Pi i włączanie radaru</td></tr>
+   <tr><td class="mono">docs/</td><td>ta dokumentacja, karta faktów, CAD, skrypty generujące rysunki</td></tr>
+  </tbody>
+ </table></div>
+ <footer class="sec">Drużyna Rabyte · Best Hacking League 2026 · Rysunki generowane skryptami z <code>docs/parametry.json</code>; wartości zasięgu są wstępne i będą aktualizowane po kolejnych pomiarach.</footer>
+</div></section>
+
+</body>
+</html>
