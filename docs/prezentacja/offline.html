@@ -91,12 +91,13 @@ section.foot{padding:128px 128px 160px}
 <li style="margin-bottom:20px">nRF24L01+ nadaje falę ciągłą 2483 MHz</li>
 <li style="margin-bottom:20px">ESP32-S3 jako odbiornik SDR łapie echo</li>
 <li style="margin-bottom:20px">Raspberry Pi liczy i pokazuje obraz w przeglądarce telefonu</li>
-<li style="margin-bottom:20px">reflektor na obrotnicy omiata 360°, GPS + IMU wiedzą, gdzie i jak stoi urządzenie</li>
+<li style="margin-bottom:20px">antena TX u góry, RX w połowie wysokości, między nimi ekran; obracany reflektor kątowy daje kierunek</li>
+<li style="margin-bottom:20px">GPS + IMU wiedzą, gdzie i jak stoi urządzenie</li>
 </ul>
 </div>
-<img src="../rysunki/cad_zlozenie_izo.png" alt="Model CAD: podstawa obrotnicy z reflektorem kątowym" style="width:720px;height:760px;object-fit:contain;background:#FFFFFF;border-radius:16px;border:1px solid #D9DEEA">
+<img src="../rysunki/cad_zlozenie_izo2.png" alt="Model CAD radaru: głowica z anteną nadawczą, półka z ekranem, obrotowy reflektor kątowy na wieńcu zębatym, trzy nogi" style="width:720px;height:760px;object-fit:contain;background:#FFFFFF;border-radius:16px;border:1px solid #D9DEEA">
 </div>
-<aside>[1:40–2:10] Nasza odpowiedź: radar z ogólnodostępnych modułów. Moduł nRF24 za 10 złotych nadaje czystą falę, ESP32-S3 działa jako odbiornik radiowy, a Raspberry Pi przetwarza sygnał i pokazuje wynik w przeglądarce dowolnego telefonu. Reflektor na obrotnicy daje kierunek. (Podmień model CAD na zdjęcie prototypu, jeśli jest.)</aside>
+<aside>[1:40–2:10] Nasza odpowiedź: radar z ogólnodostępnych modułów. Moduł nRF24 za 10 złotych nadaje czystą falę, ESP32-S3 działa jako odbiornik radiowy, a Raspberry Pi przetwarza sygnał i pokazuje wynik w przeglądarce dowolnego telefonu. Antena nadawcza jest u góry, odbiorcza w połowie wysokości, a ekran między nimi ogranicza przeciek. Kierunek daje reflektor kątowy obracany silnikiem krokowym. (Podmień model CAD na zdjęcie prototypu, jeśli jest.)</aside>
 </section>
 <section id="jak" data-transition="fade">
 <p class="eyebrow">Jak to działa</p>
