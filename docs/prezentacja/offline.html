@@ -1,0 +1,211 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Rabyte: radar 2,4 GHz — pitch</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@400;600&display=swap"><style>* { margin: 0 }
+body { font: 32px/1.2 sans-serif; margin:0 }
+body > section { width: 1920px !important; height: 1080px !important; overflow: hidden !important; box-sizing: border-box !important; position: relative; isolation: isolate; break-after: page }
+section[hidden], aside, noscript { display: none !important }
+h1 { font-size: 96px; font-weight: 600 } h2 { font-size: 64px; font-weight: 600 } h3 { font-size: 44px; font-weight: 600 }
+table { width: 100%; border-collapse: separate; border-spacing: 0; border: solid #0003; border-width: 2px 0 0 2px }
+th, td { padding: .35em .6em; text-align: left; border: solid #0003; border-width: 0 2px 2px 0 }
+x-shape, x-icon { display: block }
+x-shape[kind=arrow-right] { clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%) }
+.rise, .fade { animation: none !important }
+@page { size: 1920px 1080px; margin: 0 }
+
+:root{--night:#0A1124;--night2:#121C38;--paper:#F3F5FA;--ink:#0B1630;--soft:#4A5568;--light:#E8EDF7;--muted:#A4B0C8;--acc:#FF4F8F;--accd:#C8104F;--blue:#4C9BF0}
+body{font-family:'Red Hat Text',Arial,sans-serif;color:var(--light)}
+section{padding:128px;box-sizing:border-box;background:var(--night);color:var(--light);display:flex;flex-direction:column}
+section.light{background:var(--paper);color:var(--ink)}
+section.accent{background:var(--accd);color:#FBF3F6}
+h1,h2,h3{font-family:'Red Hat Display',Arial,sans-serif;letter-spacing:-1px;margin:0}
+h1{font-size:120px;font-weight:800;line-height:1.02}
+h2{font-size:72px;font-weight:700;line-height:1.06}
+h3{font-size:44px;font-weight:700;line-height:1.12}
+p{margin:0;font-size:32px;line-height:1.4}
+.eyebrow{font-size:26px;font-weight:600;color:var(--acc);margin-bottom:24px}
+section.light .eyebrow{color:var(--accd)}
+.lead{font-size:44px;line-height:1.3;color:var(--muted);margin-top:40px}
+section.light .lead{color:var(--soft)}
+.body{font-size:32px;color:var(--muted);line-height:1.4}
+section.light .body{color:var(--soft)}
+.row{display:flex;gap:48px;align-items:flex-start}
+.grow{flex:1}
+.cards{display:grid;gap:32px;margin-top:64px}
+.c2{grid-template-columns:1fr 1fr}
+.c3{grid-template-columns:1fr 1fr 1fr}
+.c4{grid-template-columns:1fr 1fr 1fr 1fr}
+.card{background:var(--night2);border-radius:16px;padding:40px;box-sizing:border-box}
+section.light .card{background:#FFFFFF;border:1px solid #D9DEEA}
+.card h3{margin-bottom:16px}
+.card .body{font-size:28px}
+.num{font-family:'Red Hat Display',Arial,sans-serif;font-size:120px;font-weight:800;line-height:1;color:var(--light);letter-spacing:-2px}
+section.light .num{color:var(--ink)}
+.num.acc{color:var(--acc)}
+.numlbl{font-size:28px;color:var(--muted);margin-top:16px;line-height:1.3}
+section.light .numlbl{color:var(--soft)}
+.tag{font-size:24px;font-weight:600;color:var(--acc);margin-top:12px}
+section.light .tag{color:var(--accd)}
+.src{position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:var(--muted)}
+section.light .src{color:var(--soft)}
+section.foot{padding:128px 128px 160px}
+.rise{animation:rise 600ms ease-out both;animation-delay:calc(var(--i) * 120ms)}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0px)}}
+.fade{animation:fade 700ms ease-out both;animation-delay:calc(var(--i) * 150ms)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+</style></head><body><section id="cover" data-transition="fade" style="justify-content:space-between">
+<svg aria-label="" viewBox="0 0 920 920" width="920" height="920" style="position:absolute;left:1100px;top:140px;width:800px;height:800px"><path d="M460 460 L460 20 A440 440 0 0 1 840 240 Z" fill="#FF4F8F" opacity="0.18"/><circle cx="460" cy="460" r="110" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="220" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="330" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="440" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="250" fill="none" stroke="#FF4F8F" stroke-width="4" stroke-dasharray="14 10"/><line x1="20" y1="460" x2="900" y2="460" stroke="#2A3A63" stroke-width="2"/><line x1="460" y1="20" x2="460" y2="900" stroke="#2A3A63" stroke-width="2"/><circle cx="640" cy="300" r="12" fill="#FF4F8F"/><circle cx="460" cy="460" r="10" fill="#E8EDF7"/></svg>
+<p class="eyebrow">Rabyte · Best Hacking League 2026 · Hardware</p>
+<div style="width:1100px">
+<h1 class="rise" style="--i:0">Radar, który widzi ludzi przez dym i ciemność</h1>
+<p class="lead rise" style="--i:2;width:980px">Tani węzeł radarowy 2,4 GHz. Działa bez prądu z sieci, bez internetu i bez GPS.</p>
+</div>
+<p class="body">Andrzej Kalinowski · Mikołaj Szmigielski · Michał Kowalski · Jerzy Rudolf</p>
+<aside>[0:00–0:20] Dzień dobry, jesteśmy Rabyte. Zbudowaliśmy w 24 godziny radar z części za kilkaset złotych, który widzi ruch i oddech człowieka tam, gdzie oczy i kamery są ślepe: w dymie, w ciemności, za przeszkodą. I działa wtedy, kiedy nie ma prądu, internetu ani zasięgu.</aside>
+</section>
+<section id="hook" class="foot" data-transition="fade">
+<p class="eyebrow">Kryzys zaczyna się od ciemności i ciszy</p>
+<h2 style="width:1500px">Najpierw znika prąd, potem zasięg, potem widoczność</h2>
+<div class="cards c3" style="margin-top:96px">
+<div class="rise" style="--i:1"><p class="num acc">15 GW</p><p class="numlbl">zniknęło w 5 sekund. Blackout w Hiszpanii, 28.04.2025: ponad połowa użytkowników komórek w dużej części kraju bez zasięgu</p></div>
+<div class="rise" style="--i:2"><p class="num">~50%</p><p class="numlbl">stacji bazowych w Kotlinie Kłodzkiej nie działało podczas powodzi we wrześniu 2024</p></div>
+<div class="rise" style="--i:3"><p class="num">19</p><p class="numlbl">naruszeń polskiej przestrzeni powietrznej przez drony w jedną noc, 9/10.09.2025</p></div>
+</div>
+<p class="src">Źródła: La Moncloa, GSMA (2025); PAP (IX 2024); RMF24, wystąpienie premiera (10.09.2025). Pełna lista w docs/research.md</p>
+<aside>[0:20–1:00] Trzy obrazy z ostatnich dwóch lat. Hiszpania: w pięć sekund znika 15 gigawatów, połowa ludzi traci zasięg. Kotlina Kłodzka: połowa stacji bazowych nie działa, ludzie na dachach. Polska, wrzesień 2025: 19 naruszeń przestrzeni przez drony w jedną noc. Wspólny mianownik: w kryzysie najpierw znika prąd i łączność, a ratownicy i ludzie w schronach zostają ślepi. Pytanie do sali: skąd strażak w zadymionym mieszkaniu ma wiedzieć, czy w pokoju ktoś jeszcze oddycha?</aside>
+</section>
+<section id="problem" class="light foot" data-transition="fade">
+<p class="eyebrow">Problem</p>
+<h2 style="width:1500px">Ratownik w dymie nie wie, czy za ścianą ktoś oddycha</h2>
+<div class="cards c3">
+<div class="card rise" style="--i:1"><h3>Dym i ciemność oślepiają</h3><p class="body">Kamera termowizyjna nie widzi przez mur ani szkło, a woda i wysoka temperatura utrudniają odróżnienie ofiar.</p></div>
+<div class="card rise" style="--i:2"><h3>Nie ma prądu ani sieci</h3><p class="body">Sprzęt zależny od chmury, GSM albo GPS przestaje działać dokładnie wtedy, gdy jest najbardziej potrzebny.</p></div>
+<div class="card rise" style="--i:3"><h3>Dobry sprzęt jest rzadki</h3><p class="body">Radar wykrywający oddech pod gruzami kosztuje 26–60 tys. USD. Na akcję przypada jeden, jeśli w ogóle.</p></div>
+</div>
+<p class="src">Źródła: NIST TN 1499; NIOSH; ceny FINDER MK4 i Tempest z ofert sklepów (docs/research.md)</p>
+<aside>[1:00–1:40] Problem ma trzy warstwy. Po pierwsze widoczność: dym i ciemność oślepiają ludzi i kamery, a termowizja nie widzi przez mur i szkło. NIOSH policzył, że w ciągu pięciu lat co najmniej 20 strażaków w USA zginęło, bo zgubili się w płonącym budynku. Po drugie infrastruktura: wszystko, co potrzebuje chmury albo zasięgu, staje. Po trzecie koszt: profesjonalny radar ratowniczy to dziesiątki tysięcy dolarów, więc jest ich mało.</aside>
+</section>
+<section id="rozwiazanie" class="light" data-transition="fade">
+<p class="eyebrow">Rozwiązanie</p>
+<div class="row" style="gap:64px;margin-top:8px">
+<div class="grow">
+<h2>Tani węzeł radarowy, który widzi ruch i oddech</h2>
+<ul class="body" style="margin:48px 0 0;padding-left:36px">
+<li style="margin-bottom:20px">nRF24L01+ nadaje falę ciągłą 2483 MHz</li>
+<li style="margin-bottom:20px">ESP32-S3 jako odbiornik SDR łapie echo</li>
+<li style="margin-bottom:20px">Raspberry Pi liczy i pokazuje obraz w przeglądarce telefonu</li>
+<li style="margin-bottom:20px">reflektor na obrotnicy omiata 360°, GPS + IMU wiedzą, gdzie i jak stoi urządzenie</li>
+</ul>
+</div>
+<img src="../rysunki/cad_zlozenie_izo.png" alt="Model CAD: podstawa obrotnicy z reflektorem kątowym" style="width:720px;height:760px;object-fit:contain;background:#FFFFFF;border-radius:16px;border:1px solid #D9DEEA">
+</div>
+<aside>[1:40–2:10] Nasza odpowiedź: radar z ogólnodostępnych modułów. Moduł nRF24 za 10 złotych nadaje czystą falę, ESP32-S3 działa jako odbiornik radiowy, a Raspberry Pi przetwarza sygnał i pokazuje wynik w przeglądarce dowolnego telefonu. Reflektor na obrotnicy daje kierunek. (Podmień model CAD na zdjęcie prototypu, jeśli jest.)</aside>
+</section>
+<section id="jak" data-transition="fade">
+<p class="eyebrow">Jak to działa</p>
+<h2 style="width:1500px">Ruch zmienia częstotliwość echa, a my to słyszymy</h2>
+<div class="row" style="margin-top:96px;gap:32px;align-items:stretch;width:1664px">
+<div class="card grow rise" style="--i:1"><p class="num acc" style="font-size:56px;white-space:nowrap">2483 MHz</p><p class="numlbl">fala ciągła z modułu za 10 zł, poza kanałami Wi-Fi</p></div>
+<div class="card grow rise" style="--i:2"><p class="num" style="font-size:56px;white-space:nowrap">+16,6 Hz</p><p class="numlbl">przesunięcie echa na każdy 1 m/s ruchu w stronę radaru</p></div>
+<div class="card grow rise" style="--i:3"><p class="num" style="font-size:56px;white-space:nowrap">przeciek</p><p class="numlbl">fala z nadajnika prosto do odbiornika służy za wzorzec fazy i kasuje dryf tanich kwarców</p></div>
+<div class="card grow rise" style="--i:4"><p class="num" style="font-size:56px;white-space:nowrap">0,24 s</p><p class="numlbl">od ruchu do obrazu w przeglądarce; ściany i meble odfiltrowane</p></div>
+</div>
+<aside>[2:10–3:00] Fizyka jest prosta: fala odbita od poruszającego się człowieka wraca z lekko zmienioną częstotliwością, 16,6 Hz na każdy metr na sekundę. Ściany i meble stoją, więc dają zero i je wycinamy. Sztuczka, z której jesteśmy dumni: tanie moduły mają niestabilne kwarce, a fala, która przecieka z nadajnika prosto do odbiornika, zwykle psuje taki radar. My używamy jej jako wzorca fazy i to ona kasuje dryf. Do tego tryb przemiatania częstotliwości daje zgrubną odległość, a obrotnica kierunek.</aside>
+</section>
+<section id="demo" data-transition="fade">
+<p class="eyebrow">Demo</p>
+<div class="row" style="gap:64px">
+<img alt="Zrzut ekranu podglądu radaru: spektrogram z idącym człowiekiem i kanałem oddechu" style="width:1040px;height:760px;border-radius:16px;background:#121C38;border:1px solid #2A3A63">
+<div class="grow">
+<h2>Co widać na ekranie</h2>
+<p class="body" style="margin-top:40px"><b style="color:#E8EDF7">Prążek nad osią</b>: ktoś się zbliża.</p>
+<p class="body" style="margin-top:24px"><b style="color:#E8EDF7">Prążek pod osią</b>: ktoś się oddala.</p>
+<p class="body" style="margin-top:24px"><b style="color:#E8EDF7">Wolna fala amplitudy</b>: oddech osoby, która stoi albo leży.</p>
+<p class="body" style="margin-top:24px"><b style="color:#E8EDF7">Zakładka Odległość</b>: profil odległości z przemiatania 2401–2483 MHz.</p>
+</div>
+</div>
+<aside>[3:00–4:00] Demo na żywo albo nagranie. Scenariusz: 1) radar stoi, pusty kadr, spektrogram cichy. 2) Osoba idzie w stronę radaru z 5 m: prążek nad osią. 3) Odchodzi: prążek pod osią. 4) Osoba staje 2 m od radaru i oddycha: widać wolną falę w kanale amplitudy. 5) Jeśli działa: zakładka Odległość. (Wstaw zrzut ekranu lub film z radar_live w ramkę po lewej.)</aside>
+</section>
+<section id="liczby" class="light" data-transition="fade">
+<p class="eyebrow">Liczby z prototypu</p>
+<h2>Zmierzone, a nie obiecane</h2>
+<div class="cards c3" style="margin-top:72px;row-gap:56px">
+<div class="rise" style="--i:1"><p class="num">~5 m</p><p class="numlbl">idący człowiek</p><p class="tag">zmierzone</p></div>
+<div class="rise" style="--i:2"><p class="num">2–3 m</p><p class="numlbl">oddech osoby nieruchomej</p><p class="tag">zmierzone</p></div>
+<div class="rise" style="--i:3"><p class="num">0,24 s</p><p class="numlbl">od ruchu do obrazu</p><p class="tag">zmierzone</p></div>
+<div class="rise" style="--i:4"><p class="num">0,24 m/s</p><p class="numlbl">rozdzielczość prędkości, zbliża się / oddala</p><p class="tag">zmierzone i model</p></div>
+<div class="rise" style="--i:5"><p class="num">&lt; 2 mW</p><p class="numlbl">moc nadawania, limit pasma to 25 mW</p><p class="tag">z konfiguracji</p></div>
+<div class="rise" style="--i:6"><p class="num">~800 zł</p><p class="numlbl">części całego prototypu</p><p class="tag">szacunek</p></div>
+</div>
+<aside>[4:00–4:40] Liczby z naszego prototypu. Idący człowiek do około 5 metrów, oddech z 2–3 metrów, obraz po ćwierć sekundy, rozróżniamy zbliżanie i oddalanie. Nadajemy z mocą poniżej 2 miliwatów, wielokrotnie poniżej limitu dla urządzeń wykrywania ruchu w paśmie ISM. Całość kosztuje około 800 złotych. Mówimy wprost, co zmierzyliśmy, a co wynika z modelu.</aside>
+</section>
+<section id="zasieg" data-transition="fade">
+<p class="eyebrow">Zasięg</p>
+<div class="row" style="gap:48px">
+<img src="../rysunki/mapa_zasiegu_ciemny.png" alt="Mapa zasięgu z góry: człowiek 4,9 m dziś, 8,3 m z ekranem, 20,7 m w roadmapie; oddech 3 m; mały dron 4,1 m" style="width:1000px;height:800px;object-fit:contain">
+<div class="grow">
+<h2>Zasięg rośnie z izolacją anten, nie z mocą</h2>
+<p class="body" style="margin-top:40px">Model skalibrowany pomiarem mówi, o ile się poprawimy:</p>
+<p class="num acc" style="font-size:96px;margin-top:32px">×2,5</p>
+<p class="numlbl">zasięgu z reflektorów narożnych (+16 dB), czyli człowiek z ~20 m</p>
+<p class="body" style="margin-top:32px;font-size:26px">Ekran między antenami: ~8 m. Wartości wstępne, z modelu.</p>
+</div>
+</div>
+<aside>[4:40–5:20] Zasięg ogranicza nie moc nadajnika, tylko to, ile fali przecieka z nadajnika do odbiornika, bo razem z nią przechodzi szum. Zmierzyliśmy to i mamy model skalibrowany na człowieku. Dzięki temu wiemy, co dalej: ekran między antenami daje około 8 metrów, reflektory narożne na obu antenach dają 2,5 raza więcej, czyli około 20 metrów. Mocy nie musimy zwiększać, co jest dobre i dla przepisów, i dla baterii.</aside>
+</section>
+<section id="offgrid" class="accent" data-transition="fade">
+<p class="eyebrow" style="color:#FFD9E6">Off-grid z definicji</p>
+<h2 style="width:1500px">Zero chmury, zero zasięgu, zero gniazdka. Wystarczy powerbank.</h2>
+<div class="cards c4" style="margin-top:96px">
+<div class="rise" style="--i:1"><p class="num" style="font-size:96px;color:#FBF3F6">8–12 h</p><p class="numlbl" style="color:#FFE3EC">pracy z powerbanku 20 000 mAh (szacunek)</p></div>
+<div class="rise" style="--i:2"><p class="num" style="font-size:96px;color:#FBF3F6">0</p><p class="numlbl" style="color:#FFE3EC">usług w chmurze: całe przetwarzanie na Raspberry Pi</p></div>
+<div class="rise" style="--i:3"><p class="num" style="font-size:96px;color:#FBF3F6">1</p><p class="numlbl" style="color:#FFE3EC">telefon z przeglądarką jako ekran, przez lokalne Wi-Fi</p></div>
+<div class="rise" style="--i:4"><p class="num" style="font-size:96px;color:#FBF3F6">ISM</p><p class="numlbl" style="color:#FFE3EC">pasmo bez licencji, moc poniżej 2 mW</p></div>
+</div>
+<aside>[5:20–5:50] To jest węzeł przetrwania w dosłownym sensie: nie potrzebuje internetu, sieci komórkowej, GPS ani gniazdka. Działa z powerbanku kilka do kilkunastu godzin (szacunek, zmierzymy), liczy wszystko lokalnie, a ekranem jest dowolny telefon. Nadajemy w paśmie bez licencji, z mocą mniejszą niż router Wi-Fi.</aside>
+</section>
+<section id="zastosowania" class="light" data-transition="fade">
+<p class="eyebrow">Zastosowania</p>
+<h2>Jedno tanie urządzenie, wiele kryzysów</h2>
+<div class="cards c4">
+<div class="card rise" style="--i:1"><x-icon name="Lightning" style="width:56px;height:56px;color:#C8104F"></x-icon><h3 style="margin-top:24px">Strażak w dymie</h3><p class="body">Radar w progu pokoju: ruch i oddech, zanim ratownik coś zobaczy.</p><p class="tag">działa dziś</p></div>
+<div class="card rise" style="--i:2"><x-icon name="Search" style="width:56px;height:56px;color:#C8104F"></x-icon><h3 style="margin-top:24px">Ludzie pod gruzami</h3><p class="body">Oddech przez przeszkody, jak radary ratownicze za dziesiątki tysięcy dolarów.</p><p class="tag">następny test</p></div>
+<div class="card rise" style="--i:3"><x-icon name="Home" style="width:56px;height:56px;color:#C8104F"></x-icon><h3 style="margin-top:24px">Schron w blackoucie</h3><p class="body">Strażnik wejścia w ciemności i oddech śpiących chorych, bez kamer.</p><p class="tag">działa dziś</p></div>
+<div class="card rise" style="--i:4"><x-icon name="Warning" style="width:56px;height:56px;color:#C8104F"></x-icon><h3 style="margin-top:24px">Drony nad akcją</h3><p class="body">Sieć tanich węzłów ostrzega lokalnie, bez internetu.</p><p class="tag">kierunek rozwoju</p></div>
+</div>
+<aside>[5:50–6:30] Ten sam sprzęt, inne zastosowania. Strażak kładzie radar w progu zadymionego pokoju i wie, czy ktoś tam jest i oddycha. Po zawaleniu: wstępne sprawdzenie rumowiska, zanim przyjedzie drogi sprzęt. Schron w blackoucie: strażnik wejścia i bezkontaktowy monitoring oddechu. Drony: uczciwie, dziś widzimy je na kilka metrów, ale model mówi, jak dojść dalej, a tanie sieci czujników już dziś bronią nieba nad Ukrainą.</aside>
+</section>
+<section id="potrzeba" class="foot" data-transition="fade">
+<p class="eyebrow">Dlaczego tanio ma znaczenie</p>
+<h2 style="width:1550px">Tanie czujniki w sieci wygrywają z jednym drogim urządzeniem</h2>
+<div class="cards c3" style="margin-top:80px">
+<div class="card rise" style="--i:1"><p class="num acc" style="font-size:96px">~800 zł</p><p class="numlbl">nasz węzeł radarowy, części</p><p class="body" style="margin-top:24px;font-size:26px">Radar ratowniczy: 26–60 tys. USD. Kamera termowizyjna straży: 5–10 tys. USD.</p></div>
+<div class="card rise" style="--i:2"><p class="num" style="font-size:96px">~10 000</p><p class="numlbl">czujników akustycznych po ~500 USD w ukraińskiej sieci Sky Fortress</p><p class="body" style="margin-top:24px;font-size:26px">Cała sieć poniżej 5 mln USD, czyli tyle co 3 pociski AIM-120.</p></div>
+<div class="card rise" style="--i:3"><p class="num" style="font-size:96px">2027</p><p class="numlbl">UE chce mieć „ścianę dronów”: sieć sensorów nad wschodnią flanką</p><p class="body" style="margin-top:24px;font-size:26px">Polska: system SAN za ~15 mld zł. Dron nad akcją gaśniczą w LA wyłączył samolot na 5 dni.</p></div>
+</div>
+<p class="src">Źródła: oferty FINDER MK4 i Tempest; The Hill, Defense One (Sky Fortress); Militarnyi (AIM-120); Al Jazeera (EDDI, X 2025); Notes from Poland (SAN, I 2026); U.S. DOJ (Super Scooper, I 2025)</p>
+<aside>[6:30–7:05] Dlaczego tanio ma znaczenie? Bo w kryzysie liczy się liczba węzłów, nie jeden genialny. Ukraina broni nieba siecią około 10 tysięcy czujników po 500 dolarów, a cała sieć kosztuje tyle co trzy rakiety. Unia buduje do 2027 roku „ścianę dronów” opartą na sieci sensorów. Uczciwie o przepisach: w Polsce nie ma obowiązku ochrony imprez masowych przed dronami, ale służby mają prawo je neutralizować, a żeby to zrobić, ktoś musi je najpierw wykryć.</aside>
+</section>
+<section id="roadmapa" class="light" data-transition="fade">
+<p class="eyebrow">Co dalej</p>
+<h2>Od prototypu do węzła ratowniczego</h2>
+<table style="margin-top:64px;font-size:30px;color:#0B1630;width:1664px">
+<tr><th style="width:30%">Krok</th><th style="width:35%">Co daje</th><th style="width:35%">Jak</th></tr>
+<tr><td>Reflektory narożne</td><td>×2,5 zasięgu, człowiek z ~20 m</td><td>+16 dB zysku anten</td></tr>
+<tr><td>IMU na radarze</td><td>wersja ręczna dla strażaka</td><td>wynik tylko, gdy urządzenie stoi</td></tr>
+<tr><td>Alarm bez ekranu</td><td>obsługa w stresie i w dymie</td><td>buzzer, dioda, wibracja</td></tr>
+<tr><td>Mikro-Doppler wirników</td><td>dron odróżniony od ptaka</td><td>osobny tor na surowym IQ</td></tr>
+<tr><td>Sieć węzłów</td><td>pokrycie terenu, kierunek z kilku miejsc</td><td>łączność ESP-NOW / LoRa, bez internetu</td></tr>
+</table>
+<aside>[7:05–7:35] Następne kroki są policzone, nie wymyślone. Reflektory narożne dają 2,5 raza większy zasięg. IMU, które już mamy w module lokalizatora, pozwala zrobić wersję ręczną dla strażaka: radar pokazuje wynik, kiedy urządzenie stoi. Alarm dźwiękowy i wibracja zamiast ekranu. Dla dronów: analiza mikro-Dopplera wirników i sieć węzłów połączonych bez internetu.</aside>
+</section>
+<section id="zespol" style="justify-content:space-between">
+<svg aria-label="" viewBox="0 0 920 920" width="920" height="920" style="position:absolute;left:1100px;top:140px;width:800px;height:800px"><path d="M460 460 L460 20 A440 440 0 0 1 840 240 Z" fill="#FF4F8F" opacity="0.18"/><circle cx="460" cy="460" r="110" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="220" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="330" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="440" fill="none" stroke="#2A3A63" stroke-width="2"/><circle cx="460" cy="460" r="250" fill="none" stroke="#FF4F8F" stroke-width="4" stroke-dasharray="14 10"/><line x1="20" y1="460" x2="900" y2="460" stroke="#2A3A63" stroke-width="2"/><line x1="460" y1="20" x2="460" y2="900" stroke="#2A3A63" stroke-width="2"/><circle cx="640" cy="300" r="12" fill="#FF4F8F"/><circle cx="460" cy="460" r="10" fill="#E8EDF7"/></svg>
+<p class="eyebrow">Rabyte</p>
+<div style="width:1150px">
+<h1 style="font-size:96px">Widzimy ludzi tam, gdzie kamera nie widzi nic</h1>
+<p class="lead" style="width:1000px">Działający radar 2,4 GHz za ~800 zł, off-grid, z otwartym kodem i dokumentacją.</p>
+</div>
+<div class="row" style="gap:64px">
+<p class="body">Andrzej Kalinowski</p><p class="body">Mikołaj Szmigielski</p><p class="body">Michał Kowalski</p><p class="body">Jerzy Rudolf</p>
+</div>
+<aside>[7:35–8:00] Podsumowując: w 24 godziny zbudowaliśmy działający radar, który widzi ruch i oddech przez dym i ciemność, działa bez prądu z sieci i bez internetu, kosztuje około 800 złotych i ma jasno policzoną drogę rozwoju. Jesteśmy Rabyte, dziękujemy, chętnie odpowiemy na pytania. (Popraw role/skład zespołu, jeśli trzeba.)</aside>
+</section>
+</body></html>
