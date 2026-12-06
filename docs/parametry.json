@@ -1,0 +1,27 @@
+{
+  "_opis": "Parametry do wykresów zasięgu. Po nowych pomiarach zmień wartości i uruchom: python docs/gen_wykresy.py",
+  "f_hz": 2483e6,
+  "lambda_m": 0.1208,
+  "stala_C_db": 51.34,
+  "K_db": {
+    "dzis": {"wartosc": 52, "opis": "dziś (kalibracja: człowiek znika ~5 m)", "status": "ZMIERZONE/kalibracja"},
+    "ekran": {"wartosc": 61, "opis": "z ekranem TX–RX (+7,5…10,5 dB)", "status": "Z MODELU"},
+    "roadmapa": {"wartosc": 77, "opis": "roadmapa: + reflektory narożne 2×8 dBi", "status": "PLAN"}
+  },
+  "progi_dbc": {
+    "wolny": {"T": -16, "opis": "wolny ruch 0,24–0,6 m/s (4–10 Hz)"},
+    "chod": {"T": -27, "opis": "chód 0,6–1,2 m/s (10–20 Hz)"},
+    "szybki": {"T": -35, "opis": "szybki ruch 1,2–3,6 m/s (20–60 Hz)"}
+  },
+  "cele": {
+    "czlowiek": {"sigma_m2": 1.0, "prog": "chod", "opis": "idący człowiek"},
+    "dlon": {"sigma_m2": 0.015, "prog": "chod", "opis": "ruch dłoni"},
+    "dron_maly": {"sigma_m2": 0.01, "prog": "szybki", "opis": "mały dron (σ≈0,01 m²)"},
+    "dron_sredni": {"sigma_m2": 0.1, "prog": "szybki", "opis": "większy dron (σ≈0,1 m²)"}
+  },
+  "oddech_zasieg_m": [2, 3],
+  "wiazka_deg": 55,
+  "_wiazka_status": "ZAŁOŻENIE: szerokość wiązki anteny RX ~50–60° wg specyfikacji (cantenna); do potwierdzenia dla obecnego reflektora",
+  "obrot_deg": [-720, 720],
+  "data_kalibracji": "5.12.2026"
+}
