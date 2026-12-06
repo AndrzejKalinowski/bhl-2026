@@ -14,3 +14,5 @@
 10. **Zasilanie silnika (napięcie zasilacza L298N)** i czy ktoś mierzył pobór prądu całości? Założenie: szacunki w `fakty.md`.
 11. **Skład zespołu na slajd**: z commitów wynikają Andrzej Kalinowski, Mikołaj Szmigielski, Michał Kowalski, Jerzy Rudolf. Wpisałem te cztery imiona i nazwiska; popraw role.
 12. **Zdjęcia/filmy z demo:** potrzebne do slajdów „Demo” i „Prototyp” (lista ujęć w `RAPORT.md`).
+13. **Czy K = 52 dB zmierzono już z półką z ekranem między TX a RX?** W CAD półka Ø84 mm z ekranem oddziela antenę nadawczą (góra) od odbiorczej (połowa wysokości), a w dokumentacji „ekran między antenami” (K = 61 dB) wciąż figuruje jako wariant rozwojowy. Założenie: pomiar 5.12 był bez ekranu. Jeśli był z ekranem, trzeba przesunąć warianty w `parametry.json` i poprawić sekcję 7 dokumentacji oraz slajdy `liczby`/`zasieg`.
+14. **Zdjęcia okablowania:** dotarły do mnie tylko 4 zrzuty z Onshape. Zdjęcia wrzućcie do `docs/zdjecia/`, a dołożę je do sekcji 5 dokumentacji.
