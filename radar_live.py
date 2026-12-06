@@ -430,14 +430,17 @@ def range_session():
         RANGE["offset"] = load_cal()
         if RANGE["bg"] is None and os.path.exists(BG_FILE):          # tlo zapisane przed restartem
             try:
-                f = np.load(BG_FILE)
-                if list(f["chans"]) == sw.chans.tolist():
+                f = np.load(BG_FILE)                     # starsze pliki mialy gain=None -> pomijane
+                if list(f["chans"]) == sw.chans.tolist() and f["gain"].dtype.kind in "iuf":
                     RANGE["bg"], RANGE["bg_gain"] = f["bg"], int(f["gain"])
             except Exception:
                 pass
         if RANGE.pop("regain", False):
             RANGE["auto"] = None
-        if RANGE.get("auto") is None:                    # auto-dobor zawsze (daje tez polozenie tonu)
+            RANGE["bg"], RANGE["bg_gain"] = None, None
+        elif RANGE.get("auto") is None and RANGE["bg"] is not None and RANGE["bg_gain"] is not None:
+            RANGE["auto"] = RANGE["bg_gain"]             # jest zapisane tlo: zostan przy jego wzmocnieniu
+        if RANGE.get("auto") is None:                    # brak tla: auto-dobor wzmocnienia
             publish(dict(type="range_progress", mode="range", msg="dobieram wzmocnienie..."))
             RANGE["auto"], _ = sw.auto_gain()
         MODE["cur"] = "range"
@@ -446,7 +449,7 @@ def range_session():
             g = int(S["rng_gain"]) if S["rng_gain"] >= 0 else RANGE["auto"]
             if sw.gain != g:
                 sw.setup(g)
-                RANGE["gain"] = g
+            RANGE["gain"] = g                            # zawsze (auto_gain ustawia sw.gain sam)
             if RANGE["bg"] is not None and RANGE["bg_gain"] != g:   # tlo z innym wzmocnieniem jest bezuzyteczne
                 RANGE["bg"], RANGE["bg_gain"] = None, None
                 publish(dict(type="range_progress", mode="range", msg="zmiana wzmocnienia: zapisz tlo od nowa"))
