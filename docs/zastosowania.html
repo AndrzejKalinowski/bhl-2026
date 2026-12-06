@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rabyte: zastosowania radaru</title>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE dokument roboczy zespołu, spokojny
+   IDEA notatka strategiczna: wniosek na górze, potem tabela zastosowań i dowody
+   PICTURE tabela ocen zastosowań jako główny obiekt
+   COLOUR biel, granat #0b1f4b, magenta #d0105a dla akcentu; ciemny wariant nocny
+   TYPE Red Hat Display 700 + Red Hat Text
+   LAYOUT jedna kolumna do 900px, tabele w przewijanych ramkach */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1226);--ink:light-dark(#0b1630,#e8edf7);--muted:light-dark(#55607a,#9aa6c0);--rule:light-dark(#d9deea,#2a3a63);--acc:light-dark(#d0105a,#ff4f8f);--head:light-dark(#0b1f4b,#9fc0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+main{max-width:960px;margin:0 auto;padding:clamp(24px,4vw,56px) max(5vw,16px)}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;color:var(--head);text-wrap:balance}
+h1{font-size:clamp(30px,4vw,44px);margin:0 0 14px}h2{font-size:24px;margin:38px 0 10px;padding-top:14px;border-top:1px solid var(--rule)}
+strong{color:var(--ink)}code{font-size:.92em}
+.scroll{overflow-x:auto;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:600}
+li{margin:5px 0}
+</style></head><body><main>
+<h1>Co rozwiązuje nasz radar: zastosowania, dowody zapotrzebowania, narracja</h1>
+<p>Dokument wewnętrzny zespołu Rabyte. Cel: wybrać narrację na pitch i mieć odpowiedzi na pytania jury.
+Liczby radaru pochodzą z <code>fakty.md</code>, źródła rynkowe i incydenty z <code>research.md</code> (pełne linki tam).</p>
+<h2>Rekomendacja w skrócie</h2>
+<p><strong>Główna narracja: „Tani radar, który widzi ludzi tam, gdzie oczy i kamery są ślepe, i działa, gdy nie ma prądu ani sieci”.</strong>
+Główny scenariusz na pitch to <strong>ratownik w strefie zero</strong> (dym, gruz, ciemność): szukanie ruchu i oddechu.
+Pasuje 1:1 do jednej z proponowanych ścieżek zadania HW („Sprzętowy asystent ratownika w strefie zero”) i do tematu BHL (kryzys).
+Drugi filar: <strong>schron / punkt ewakuacyjny w blackoucie</strong>, czyli strażnik obwodowy i bezkontaktowy monitoring oddechu.
+<strong>Drony</strong> pokazujemy jako trzeci scenariusz i jako rynek, z uczciwym „dziś metry, ścieżka do kilkudziesięciu metrów”. To mocny hak emocjonalny (wrzesień 2025 nad Polską), ale nasz zasięg jest dziś za mały, żeby był głównym obiecanym zastosowaniem.</p>
+<p>Hasło przewodnie: <strong>jedno tanie urządzenie, wiele kryzysów</strong>, czyli ten sam sprzęt i inny tryb pracy.</p>
+<h2>Co umiemy dziś (krótko, z <code>fakty.md</code>)</h2>
+<ul>
+<li>Idący człowiek ~5 m (zmierzone), po ekranie ~8 m (model), z reflektorami narożnymi ~20 m (plan).</li>
+<li>Oddech osoby nieruchomej 2–3 m (zmierzone, ~16 s uśredniania, osoba i radar nieruchome).</li>
+<li>Znak ruchu: zbliża się / oddala. Prędkość 0,24–3,6 m/s, opóźnienie ~0,24 s.</li>
+<li>Zgrubna odległość SFCW (rozdzielczość ~1,8 m), obrotnica 360° do kierunku.</li>
+<li>Bez internetu, bez GSM, bez GPS, z powerbanku; interfejs w przeglądarce telefonu.</li>
+<li>Koszt części ~800 zł (szacunek).</li>
+</ul>
+<p>Kluczowe zdanie fizyczne na pytania: <strong>zasięg ogranicza izolacja i zysk anten, nie moc</strong>. Każde +10 dB daje ×1,78 zasięgu. Dlatego droga do większego zasięgu to anteny i reflektory, a nie mocniejszy nadajnik (i dobrze, bo limit to 25 mW e.i.r.p.).</p>
+<h2>Mapa zastosowań</h2>
+<p>Ocena 1–5: <strong>W</strong> = wpływ / wartość dla ludzi, <strong>D</strong> = wykonalność z naszym sprzętem dziś, <strong>K</strong> = pasowanie do kryteriów BHL.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Zastosowanie</th>
+<th>Dlaczego radar</th>
+<th>Co umiemy dziś</th>
+<th>Czego brakuje</th>
+<th>W</th>
+<th>D</th>
+<th>K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Ratownik w zadymionym pomieszczeniu</td>
+<td>dym i ciemność nie tłumią 2,4 GHz; kamera termowizyjna gubi ofiary przy wodzie i wysokiej temperaturze (NIST)</td>
+<td>ruch do ~5 m, oddech 2–3 m, znak ruchu</td>
+<td>wersja ręczna: IMU do bramkowania ruchu własnego, alarm dźwiękowy/wibracja</td>
+<td>5</td>
+<td>4</td>
+<td>5</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Żywi pod gruzami (zawalenie, trzęsienie ziemi)</td>
+<td>fala przechodzi przez gruz i cienkie przegrody, radar wykrywa oddech (FINDER, Nepal 2015)</td>
+<td>oddech w wolnej przestrzeni 2–3 m</td>
+<td>test przez przegrody (cegła, beton), dłuższe uśrednianie, mniejsze martwe strefy co 1,5 cm</td>
+<td>5</td>
+<td>3</td>
+<td>5</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Strażnik obwodowy schronu / obozu w blackoucie</td>
+<td>działa w ciemności, mgle, dymie; nie nagrywa obrazu, więc nie narusza prywatności</td>
+<td>wykrycie wejścia człowieka do ~5–8 m, kierunek z obrotnicą</td>
+<td>alarm lokalny bez ekranu, praca ciągła z akumulatora</td>
+<td>4</td>
+<td>4</td>
+<td>5</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Bezkontaktowy monitoring oddechu (punkt medyczny, schron)</td>
+<td>nie trzeba niczego przyklejać do pacjenta, działa w ciemności</td>
+<td>oddech 2–3 m przy nieruchomej osobie</td>
+<td>alarm bezdechu, test z kilkoma osobami w pomieszczeniu</td>
+<td>4</td>
+<td>3</td>
+<td>4</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Alarm bezruchu ratownika (ze strony lokalizatora)</td>
+<td>IMU na ratowniku wykrywa brak ruchu; radar potwierdza oddech</td>
+<td>IMU + GPS + log CSV (lokalizator)</td>
+<td>logika „man down” i alarm</td>
+<td>4</td>
+<td>4</td>
+<td>4</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Wykrywanie dronów nad schronem / akcją ratowniczą</td>
+<td>drony przeszkadzają akcjom (Super Scooper LA 2025, strefy zakazu podczas powodzi 2024) i bywają zagrożeniem</td>
+<td>z modelu: mały dron ~2,5–4 m, większy ~4–7 m</td>
+<td>+40 dB do zasięgu ~50 m (anteny, izolacja), tor mikro-Dopplera wirników, sieć węzłów</td>
+<td>4</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Pasywny nasłuch 2,4 GHz (bez nadawania)</td>
+<td>sterowanie wielu dronów i nadajników leży w 2,4 GHz; nasz odbiornik SDR to słyszy</td>
+<td>odbiornik SDR działa; kierunek z obrotnicy</td>
+<td>tryb „mapa źródeł RF” w podglądzie</td>
+<td>3</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Liczenie osób / wykrycie, czy ktoś został w budynku przy ewakuacji</td>
+<td>szybki skan pomieszczenia bez wchodzenia</td>
+<td>ruch tak, liczenie nie</td>
+<td>rozdzielanie wielu celów (odległość + kąt)</td>
+<td>3</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Drgania konstrukcji po wstrząsie</td>
+<td>faza echa mierzy przemieszczenia rzędu milimetrów</td>
+<td>kanał fazy istnieje</td>
+<td>kalibracja, odróżnienie od ruchu ludzi</td>
+<td>3</td>
+<td>2</td>
+<td>3</td>
+</tr>
+</tbody>
+</table></div>
+<p>Czego <strong>nie obiecujemy</strong>: śledzenia wielu celów, obrazu sylwetki, pracy na setki metrów, rozpoznania drona od ptaka (to dopiero roadmapa z mikro-Dopplerem).</p>
+<h2>Scenariusze kryzysowe na pitch (gotowe do opowiedzenia)</h2>
+<ol>
+<li><strong>Blackout + pożar w bloku.</strong> Nie działa sieć komórkowa (jak w Hiszpanii 28.04.2025, gdzie ponad połowa użytkowników w dużej części kraju straciła zasięg). Strażak wchodzi w dym, kładzie radar w progu pokoju: „ruch: 0, oddech: TAK, ~2 m”. Wie, że ktoś leży nieprzytomny, zanim go zobaczy.</li>
+<li><strong>Powódź, ewakuacja.</strong> Jak we wrześniu 2024 w Kotlinie Kłodzkiej: prawie połowa stacji BTS nie działała, ~71 tys. odbiorców bez prądu. Punkt ewakuacyjny na powerbanku: radar pilnuje wejścia w nocy i monitoruje oddech śpiących chorych bez przyklejania czujników.</li>
+<li><strong>Zawalenie budynku.</strong> Ratownicy mają jeden drogi radar ratowniczy (26–60 tys. USD) na całą akcję. Za cenę jednego takiego urządzenia można mieć dziesiątki naszych węzłów rozstawionych przy każdym rumowisku na wstępne sprawdzenie.</li>
+<li><strong>Dron nad akcją ratowniczą lub schronem.</strong> Jak 9.01.2025 w Los Angeles, gdzie dron wyłączył samolot gaśniczy na 5 dni. Sieć tanich węzłów ostrzega lokalnie, bez internetu. To kierunek rozwoju, a nie obecna wersja.</li>
+</ol>
+<h2>Dowody zapotrzebowania (wybór; pełne źródła w <code>research.md</code>)</h2>
+<p><strong>Drony jako zagrożenie i asymetria kosztów</strong>
+- 9/10 IX 2025: 19 naruszeń polskiej przestrzeni, szczątki 16 dronów w 5 województwach, art. 4 NATO (8. raz w historii Sojuszu). Drony-wabiki Gerbera ~10 tys. USD/szt., zestrzeliwane pociskami AIM-120 za ~1,5–2 mln USD/szt.
+- Ukraina: sieć akustyczna Sky Fortress, ~9 500–14 000 czujników po ~400–500 USD, cała sieć &lt; 5 mln USD. <strong>Tanie rozproszone sensory to model, który działa w praktyce.</strong>
+- UE: European Drone Defence Initiative („ściana dronów”) ma być gotowa do końca 2027: sieć sensorów + zakłócanie + uzbrojenie. Polska: system SAN, ~15 mld zł, 18 baterii (umowa I 2026).
+- Lotniska jesienią 2025: Kopenhaga (~4 h, ~20 000 pasażerów), Oslo, Aalborg, Monachium (~9 500 pasażerów w 2 noce), Bruksela (pierwsze zamknięcie w historii z powodu dronów) i Liège.</p>
+<p><strong>Drony a imprezy masowe i regulacje (uczciwie)</strong>
+- NFL: 2 845 wtargnięć dronów nad stadiony w sezonie 2023 (w 2017 ok. tuzin). Euro 2024: nielegalne loty na wszystkich arenach, w NRW ~86 interwencji policji.
+- <strong>W Polsce nie ma obowiązku ochrony antydronowej imprez masowych.</strong> Ustawa o bezpieczeństwie imprez masowych (Dz.U. 2023 poz. 616) w ogóle nie wspomina o dronach. Istnieją natomiast:
+  - uprawnienie służb (Policja, SOP, SG i inne) do neutralizacji drona zakłócającego imprezę masową (Prawo lotnicze, art. 156ze),
+  - zakaz lotów nad zgromadzeniami dla pilota (rozporządzenie UE 2019/947),
+  - strefy geograficzne PAŻP, także czasowe (powódź 2024, 11 listopada).
+- <strong>Jak to mówić:</strong> nie „regulacja wymaga”, tylko „służby mają prawo neutralizować drony, ale żeby zareagować, ktoś musi je najpierw wykryć; organizator ma obowiązek zapewnić bezpieczeństwo i łączność, a o dronach przepisy milczą”. Trend legislacyjny idzie w stronę wykrywania (EDDI, SAN, budżety na MŚ 2026: 500 mln USD w USA).</p>
+<p><strong>Kryzys bez prądu i łączności</strong>
+- Blackout iberyjski 28.04.2025: 15 GW (~60% zapotrzebowania Hiszpanii) zniknęło w 5 s; ~60 mln osób bez prądu do 16 h (omówienia prasowe raportu ENTSO-E); ponad połowa użytkowników sieci komórkowych w dużej części Hiszpanii bez zasięgu (GSMA).
+- Powódź IX 2024: 9 ofiar, prawie połowa stacji bazowych w Kotlinie Kłodzkiej nie działała, ~71 tys. odbiorców bez prądu, ponad 10 000 interwencji straży w jeden dzień.</p>
+<p><strong>Ratownicy i poszukiwania</strong>
+- NIOSH: w latach 1997–2001 co najmniej 20 strażaków w USA zginęło po zgubieniu się lub utracie orientacji w płonącym budynku.
+- Kamera termowizyjna nie widzi przez beton, mur ani szkło; woda i wysoka temperatura utrudniają odróżnienie ofiar (NIST TN 1499).
+- FINDER (NASA JPL + DHS): radar wykrywający oddech i bicie serca pomógł uratować 4 osoby spod ~3 m gruzu w Nepalu (2015); używany też w Turcji (2023).
+- Ceny: FINDER MK4 ~26 000 USD, radary Tempest ~40–60 tys. USD, kamera termowizyjna dla straży ~5–10 tys. USD. <strong>Nasz radar: ~800 zł części</strong>, czyli kilkadziesiąt razy taniej. Uwaga: to nie jest porównanie osiągów 1:1 (patrz niżej).</p>
+<h2>Mocne i słabe strony</h2>
+<p><strong>Mocne</strong>
+- Działa: jest zmierzony zasięg, oddech, podgląd na żywo, nie tylko slajdy.
+- Tani i z ogólnodostępnych modułów, więc można zbudować wiele węzłów i naprawiać je w terenie.
+- Off-grid z definicji: zero chmury, zasilanie USB, interfejs w telefonie.
+- Uczciwy model fizyczny zasięgu skalibrowany pomiarem: wiemy, co i o ile poprawić.
+- Sprytna fizyka: przeciek, który zwykle psuje radary CW, jest u nas referencją fazy, co kasuje dryf tanich kwarców.</p>
+<p><strong>Słabe (i co odpowiadamy)</strong>
+- <em>Zasięg kilka metrów.</em> To zasięg pokoju, korytarza i wejścia do schronu, czyli dokładnie skala, w której pracuje ratownik. Dalszy zasięg daje izolacja i anteny, policzone: +16 dB z reflektorów narożnych to ×2,5.
+- <em>Prototyp na stole, kable USB.</em> Architektura jest modułowa; następny krok to jedna płytka i obudowa.
+- <em>Brak rozdzielania wielu osób.</em> Doppler rozróżnia prędkości; SFCW i obrotnica dają odległość i kąt. Rozdzielanie celów jest w planie.
+- <em>Drony dziś za blisko.</em> Tak, to kierunek. Pokazujemy tor do celu i fakt, że model zasięgu jest zweryfikowany na człowieku.
+- <em>2,4 GHz jest zatłoczone (Wi-Fi).</em> Nadajemy na 2483 MHz, powyżej kanałów Wi-Fi, a przetwarzanie jest wąskopasmowe (Hz), więc ramki Wi-Fi to szum szerokopasmowy rozproszony w tle.</p>
+<h2>Odpowiedzi na typowe zarzuty (skrót; pełna lista w <code>prezentacja/QA.md</code>)</h2>
+<ul>
+<li><strong>„Czemu nie kamera termowizyjna?”</strong> Termowizja nie widzi przez ścianę, szkło i parę wodną, kosztuje 5–10 tys. USD i nie daje oddechu ani prędkości. Radar ją uzupełnia.</li>
+<li><strong>„Czemu nie gotowy czujnik mmWave 24/60 GHz?”</strong> Wyższe pasma gorzej przechodzą przez przeszkody i gruz. Nasz radar daje pełne surowe dane (spektrogram, faza, odległość), a nie tylko „jest / nie ma”.</li>
+<li><strong>„Czy to legalne?”</strong> Pasmo ISM 2400–2483,5 MHz, &lt; 2 mW EIRP przy limicie 25 mW dla urządzeń wykrywania ruchu (CEPT ERC/REC 70-03); firmware blokuje kanały powyżej 2483 MHz.</li>
+</ul>
+</main></body></html>
