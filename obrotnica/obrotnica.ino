@@ -27,12 +27,12 @@
 #include <Arduino.h>
 
 // ---------------- pinout (Pico W; GP23/24/25/29 zajete przez modul Wi-Fi) ----------------
-#define PIN_IN1    2    // GP2, pin 4  -> IN1 (cewka A)
-#define PIN_IN2    3    // GP3, pin 5  -> IN2 (cewka A)
+#define PIN_ENA    2    // GP2, pin 4  -> ENA (zdejmij zworke ENA na module), PWM pradu cewki A
+#define PIN_IN1    3    // GP3, pin 5  -> IN1 (cewka A)
+#define PIN_IN2    4    // GP4, pin 6  -> IN2 (cewka A)
 #define PIN_IN3    6    // GP6, pin 9  -> IN3 (cewka B)
 #define PIN_IN4    7    // GP7, pin 10 -> IN4 (cewka B)
-#define PIN_ENA    8    // GP8, pin 11 -> ENA (zdejmij zworke ENA na module), PWM pradu cewki A
-#define PIN_ENB    9    // GP9, pin 12 -> ENB (zdejmij zworke ENB na module), PWM pradu cewki B
+#define PIN_ENB    8    // GP8, pin 11 -> ENB (zdejmij zworke ENB na module), PWM pradu cewki B
 #define PIN_REED   5    // GP5, pin 7  -> kontaktron, drugi koniec do GND (pull-up wewnetrzny)
 
 // ---------------- mechanika - dopasuj do sprzetu ----------------
