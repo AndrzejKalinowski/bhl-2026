@@ -155,12 +155,15 @@ hw = dict(tx=None, bridge=None)
 S = dict(dop_gain=a.gain, power=a.power, pll=a.pll, mot_thr=8.0, dir_thr=6.0,
          snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5,
          scan_min=-180, scan_max=180, scan_step=20, scan_settle=0.4, scan_dwell=0.6, scan_thr=6.0,
-         rot_inv=1, aim=0, det_avg=0.5, det_hold=0.8)
+         rot_inv=1, aim=0, det_avg=0.5, det_hold=0.8,
+         br_win=30, br_thr=10.0, br_min=6, br_max=36, br_apnea=12, br_dist=1.5)
 SPEC = dict(dop_gain=(0, 50, 1), power=(0, 3, 1), pll=(1, 15, 0.5), mot_thr=(2, 20, 0.5), dir_thr=(1, 15, 0.5),
             snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1),
             scan_min=(-180, 0, 5), scan_max=(0, 180, 5), scan_step=(2, 45, 1), scan_settle=(0.2, 2.0, 0.1),
             scan_dwell=(0.3, 4.0, 0.1), scan_thr=(2, 20, 0.5),
-            rot_inv=(0, 1, 1), aim=(-180, 180, 5), det_avg=(0.1, 2.0, 0.1), det_hold=(0, 3.0, 0.1))
+            rot_inv=(0, 1, 1), aim=(-180, 180, 5), det_avg=(0.1, 2.0, 0.1), det_hold=(0, 3.0, 0.1),
+            br_win=(15, 60, 5), br_thr=(5, 25, 0.5), br_min=(4, 20, 1), br_max=(20, 60, 1),
+            br_apnea=(5, 30, 1), br_dist=(0.3, 4.0, 0.1))
 # Obrotnica: jedno polaczenie wspolne dla skanu i ustawiania kierunku (suwak "aim")
 ROT = dict(r=None, lock=threading.RLock(), busy=False)
 
@@ -290,7 +293,7 @@ def bridge_stop():
 
 # ---------------- tryb Dopplera ----------------
 def run_doppler(src, keep_going, on_block=None):
-    """on_block(ep, en, leak): tryb skanu - zamiast wysylac spektrogram, oddaje energie bloku."""
+    """on_block(ep, en, leak, z): tryby skanu i oddechu - zamiast spektrogramu oddaje dane bloku."""
     state.update(src=src.name, fs=src.fs)
     dsp = RadarDSP(src.fs, pll_bw=S["pll"])
     w = np.hanning(WIN).astype(np.float32)
@@ -323,7 +326,7 @@ def run_doppler(src, keep_going, on_block=None):
         if nblk <= warmup:
             continue
         if on_block is not None:
-            on_block(ep, en, leak)
+            on_block(ep, en, leak, z)
             continue
         emax = [max(p, n) for p, n in zip(ep, en)]
         hist.extend(emax)
@@ -385,8 +388,10 @@ def doppler_session(mode="doppler"):
         rot_thread = threading.Thread(target=scan_worker, args=(stop,), daemon=True)
         rot_thread.start()
     try:
+        if mode == "breath":
+            BR["obj"], BR["t_pub"] = None, 0.0
         run_doppler(src, lambda: MODE["want"] == mode and not RESTART["bridge"] and not RESTART["dsp"],
-                    on_block=scan_block if mode == "scan" else None)
+                    on_block={"scan": scan_block, "breath": breath_block}.get(mode))
     finally:
         stop.set()
         src.close()
@@ -402,7 +407,7 @@ def scan_status(force=False):
         publish(dict(type="scan_status", mode="scan", phase=SCAN["phase"], angle=SCAN["angle"], err=SCAN["err"]))
 
 
-def scan_block(ep, en, leak):
+def scan_block(ep, en, leak, z=None):
     if SCAN["phase"] == "pomiar" and SCAN["acc"] is not None:
         SCAN["acc"].append((ep, en, leak))
     scan_status()
@@ -491,6 +496,36 @@ def scan_worker(stop):
         except Exception:
             pass
 
+# ---------------- tryb oddechu (amplituda przecieku) ----------------
+BR = dict(obj=None, t_pub=0.0, ehist=deque(maxlen=1200), t_motion=None)
+
+
+def breath_block(ep, en, leak, z):
+    from breath import Breath
+    if BR["obj"] is None:
+        BR["obj"], BR["t_motion"] = Breath(), None
+        BR["ehist"].clear()
+    b = BR["obj"]
+    b.add(z)
+    # bramkowanie ruchem: energia Dopplera (>= 0,24 m/s) ponad tlo = ktos sie rusza, oddechu nie mierzymy
+    emax = [max(p, n) for p, n in zip(ep, en)]
+    BR["ehist"].extend(emax)
+    if len(BR["ehist"]) > 100 and np.mean(emax) > np.percentile(BR["ehist"], 20) + S["mot_thr"]:
+        BR["t_motion"] = b.t
+    now = time.time()
+    if now - BR["t_pub"] < 0.5:                          # analiza i wysylka 2x na sekunde
+        return
+    BR["t_pub"] = now
+    r = b.analyse(win_s=S["br_win"], bpm_min=S["br_min"], bpm_max=S["br_max"], thr_db=S["br_thr"],
+                  apnea_s=S["br_apnea"], r_m=S["br_dist"])
+    since = None if BR["t_motion"] is None else b.t - BR["t_motion"]
+    if r.get("ready") and since is not None and since < S["br_win"]:     # ruch w oknie analizy
+        r.update(state="ruch", ok=False, motion_wait=round(S["br_win"] - since, 1))
+    r.update(type="breath", mode="breath", leak=round(10 * np.log10(leak), 1), thr=S["br_thr"],
+             t=round(b.t, 1), bpm_min=S["br_min"], bpm_max=S["br_max"])
+    publish(r)
+
+
 # ---------------- tryb odleglosci ----------------
 def range_session():
     from range_sfcw import EspSdr, Sweeper, range_profile, load_cal
@@ -572,8 +607,11 @@ def worker():
     if a.file:
         while True:
             try:
-                MODE["cur"] = "doppler"
-                run_doppler(FileSource(a.file), lambda: True)
+                m = MODE["want"]
+                MODE["cur"] = m
+                BR["obj"] = None
+                run_doppler(FileSource(a.file), lambda: MODE["want"] == m,
+                            on_block=breath_block if m == "breath" else None)
             except Exception as e:
                 status(f"zrodlo przerwane: {e}")
                 time.sleep(1)
@@ -581,8 +619,8 @@ def worker():
         try:
             if MODE["want"] == "range":
                 range_session()
-            elif MODE["want"] == "scan":
-                doppler_session("scan")
+            elif MODE["want"] in ("scan", "breath"):
+                doppler_session(MODE["want"])
             else:
                 doppler_session()
         except Exception as e:
@@ -653,7 +691,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(dict(ok=bool(path), path=path))
         elif u.path == "/mode":
             m = qs.get("m", [""])[0]
-            if m not in ("doppler", "range", "scan") or (a.file and m != "doppler"):
+            if m not in ("doppler", "range", "scan", "breath") or (a.file and m not in ("doppler", "breath")):
                 return self._json(dict(ok=False, msg="nieznany / niedostepny tryb"), 400)
             if rec.on:
                 rec.stop(state["fs"])

@@ -63,6 +63,16 @@
   .sl small { grid-column:1 / -1; color:var(--muted); font-size:12px; }
   .sl.busy b { color:var(--warn); }
   #polar { height:min(560px, 70vw); min-height:320px; }
+  #bwave { height:220px; } #bspec { height:200px; } #bhist { height:160px; }
+  #bdet { flex:0 0 280px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
+          border-radius:8px; min-height:150px; background:#1d232b; color:var(--muted); padding:10px; }
+  #bdet b { font-size:48px; line-height:1.05; font-variant-numeric:tabular-nums; }
+  #bdet small { font-size:13px; }
+  #bdet.oddycha { background:#103a2a; color:var(--ok); }
+  #bdet.bezdech { background:#4a1c1c; color:var(--bad); animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.55; } }
+  @media (prefers-reduced-motion: reduce) { #bdet.bezdech { animation:none; } }
+  #bchest b { font-size:22px; color:var(--text); }
   #sdet { display:flex; flex-direction:column; align-items:center; text-align:center; padding:10px;
           border-radius:8px; background:#1d232b; color:var(--muted); }
   #sdet b { font-size:28px; line-height:1.15; }
@@ -75,7 +85,7 @@
 <body>
 <header>
   <h1>Radar 2,4 GHz</h1>
-  <nav class="tabs"><button data-m="doppler" class="on">Doppler</button><button data-m="range">Odległość</button><button data-m="scan">Skan</button></nav>
+  <nav class="tabs"><button data-m="doppler" class="on">Doppler</button><button data-m="range">Odległość</button><button data-m="scan">Skan</button><button data-m="breath">Oddech</button></nav>
   <span id="stats-doppler" style="display:contents">
   <span class="stat">źródło: <b id="s-src">—</b></span>
   <span class="stat">przeciek: <b id="s-leak">—</b> dBFS</span>
@@ -86,6 +96,12 @@
   <span class="stat">DSP: <b id="s-ms">—</b> ms/blok</span>
   <span class="stat" title="blok + pół okna spektrogramu + obliczenia (bez bufora mostka)">opóźnienie: <b id="s-lat">—</b> ms</span>
   <span class="stat" title="średni czas czekania na blok danych; ≈ długość bloku = dane na bieżąco, ≈ 0 = zaległości w buforze">czekanie na dane: <b id="s-wait">—</b> ms</span>
+  </span>
+  <span id="stats-breath" style="display:none">
+  <span class="stat">pewność: <b id="br-q">—</b> dB</span>
+  <span class="stat">modulacja: <b id="br-m">—</b> %</span>
+  <span class="stat">przeciek: <b id="br-leak">—</b> dBFS</span>
+  <span class="stat">dane: <b id="br-t">—</b> s</span>
   </span>
   <span id="stats-scan" style="display:none">
   <span class="stat">faza: <b id="sc-phase">—</b></span>
@@ -137,6 +153,35 @@
   <div class="card">
     <h2>Ustawienia trybu odległości (działają od następnego przemiatania)</h2>
     <div class="sliders" id="set-range"></div>
+  </div>
+</main>
+<main id="view-breath" style="display:none">
+  <div class="row">
+    <div id="bdet"><b>—</b><small>zbieram dane (~15 s)</small></div>
+    <div class="card grow">
+      <h2>Przebieg oddechu: modulacja amplitudy przecieku (%), ostatnie 30 s</h2>
+      <canvas id="bwave"></canvas>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card grow">
+      <h2>Widmo w paśmie oddechu (dB ponad medianę); przerywana linia = próg pewności</h2>
+      <canvas id="bspec"></canvas>
+    </div>
+    <div class="card" style="flex:0 1 320px">
+      <h2>Ruch klatki piersiowej (szacunek)</h2>
+      <div id="bchest" class="hint">—</div>
+      <p class="hint">Z amplitudy da się zmierzyć tylko iloczyn: siła echa × ruch × geometria. Siłę echa liczymy z odległości osoby (suwak), geometria daje dolną granicę; typowo ruch jest ~1,5× większy. Niepewność ~2×.</p>
+      <p class="hint">Najlepiej: osoba nieruchomo 0,5–2 m przed radarem, reflektor w jej stronę. Gdy oddech „znika”, przesuń osobę lub reflektor o 1–2 cm (martwe strefy co ~1,5 cm).</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Tempo oddechu w czasie (oddechy/min)</h2>
+    <canvas id="bhist"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ustawienia trybu oddechu</h2>
+    <div class="sliders" id="set-breath"></div>
   </div>
 </main>
 <main id="view-scan" style="display:none">
@@ -363,6 +408,9 @@ function showMode(m) {
   $("stats-doppler").style.display = m === "doppler" ? "contents" : "none";
   $("stats-range").style.display = m === "range" ? "contents" : "none";
   $("view-scan").style.display = m === "scan" ? "" : "none";
+  $("view-breath").style.display = m === "breath" ? "" : "none";
+  $("stats-breath").style.display = m === "breath" ? "contents" : "none";
+  if (m === "breath" && lastBreath) drawBreath(lastBreath);
   $("stats-scan").style.display = m === "scan" ? "contents" : "none";
   if (m === "scan") drawPolar();
   if (m === "doppler" && cfg) { queue.length = 0; setupWaterfall(); }
@@ -560,6 +608,44 @@ function onScanStatus(m) {
 }
 $("sclear").onclick = () => post("scan/clear");
 
+// ================= oddech =================
+let lastBreath = null;
+const BSTATE = { "ruch": ["ruch w pobliżu", ""], "oddycha": ["oddycha", "oddycha"], "BEZDECH": ["BEZDECH!", "bezdech"], "szukam": ["szukam oddechu", ""], "zbieram dane": ["zbieram dane", ""] };
+function drawBreath(m) {
+  if (!m.ready) return;
+  const n = m.wave.length, tw = m.wave.map((_, i) => (i - n + 1) / 10);
+  xyChart($("bwave"), [{ x: tw, y: m.wave, color: "#3ecf8e", w: 2 }],
+    { x0: tw[0], x1: 0, ticks: [-30, -25, -20, -15, -10, -5, 0].filter(t => t >= tw[0]), fmt: t => `${t} s` });
+  const bpmx = m.spec_f.map(f => f * 60);
+  const pk = m.ok ? [m.bpm, Math.max(...m.spec)] : null;
+  xyChart($("bspec"), [{ x: bpmx, y: m.spec, color: "#4fb3ff", w: 2 }],
+    { x0: 0, x1: 60, ticks: [0, 10, 20, 30, 40, 50, 60], fmt: v => `${v}/min`, hline: m.thr,
+      marker: pk, markerLabel: pk ? `${m.bpm.toFixed(1)}/min` : "" });
+  if (m.hist.length > 1) {
+    const t0 = m.hist[m.hist.length - 1][0];
+    const hx = m.hist.map(h => (h[0] - t0) / 60), hy = m.hist.map(h => h[1]);
+    xyChart($("bhist"), [{ x: hx, y: hy, color: "#3ecf8e", w: 2 }],
+      { x0: Math.min(-1, hx[0]), x1: 0, ticks: [-5, -4, -3, -2, -1, 0].filter(v => v >= Math.min(-1, hx[0])), fmt: v => `${v} min` });
+  }
+}
+function onBreath(m) {
+  lastBreath = m;
+  const box = $("bdet");
+  $("br-t").textContent = m.t ?? "—"; $("br-leak").textContent = m.leak ?? "—";
+  if (!m.ready) { box.className = ""; box.innerHTML = `<b>—</b><small>zbieram dane, jeszcze ~${m.need_s} s</small>`; return; }
+  $("br-q").textContent = m.q.toFixed(1); $("br-m").textContent = m.m_pp.toFixed(2);
+  const [txt, cls] = BSTATE[m.state] || [m.state, ""];
+  box.className = cls;
+  if (m.state === "oddycha") box.innerHTML = `<b>${m.bpm.toFixed(0)}</b><small>oddechów / min · pewność ${m.q.toFixed(0)} dB</small>`;
+  else if (m.state === "BEZDECH") box.innerHTML = `<b>BEZDECH</b><small>brak oddechu od ponad ${settings.br_apnea ?? 12} s</small>`;
+  else if (m.state === "ruch") box.innerHTML = `<b>ruch</b><small>ktoś się rusza – oddech mierzę po ${m.motion_wait} s bezruchu</small>`;
+  else box.innerHTML = `<b>—</b><small>${txt}${m.ok ? "" : ` · najsilniejszy szczyt ${m.q.toFixed(0)} dB (próg ${m.thr})`}</small>`;
+  $("bchest").innerHTML = m.ok
+    ? `<b>≥ ${m.d_min.toFixed(1)} mm</b> (typowo ~${m.d_typ.toFixed(1)} mm)<br>modulacja amplitudy ${m.m_pp.toFixed(2)} % p-p · echo klatki ~${m.eps_db} dBc`
+    : "brak pewnego oddechu";
+  if (viewMode === "breath") drawBreath(m);
+}
+
 // ================= suwaki ustawień =================
 const PWR = ["−18 dBm", "−12 dBm", "−6 dBm", "0 dBm"];
 const SLIDERS = {
@@ -588,7 +674,15 @@ const SLIDERS = {
     ["scan_dwell", "Pomiar na kierunek", v => `${v.toFixed(1)} s`, "Dłużej = pewniej, wolniejsze przejście."],
     ["scan_thr", "Próg wykrycia ruchu", v => `${v} dB nad tłem`, "Tło liczone osobno dla każdego kierunku."],
     ["dir_thr", "Próg kierunku", v => `${v} dB`, "Wspólny z trybem Dopplera."],
-    ["rot_inv", "Kierunek obrotu", v => v ? "odwrócony" : "normalny", "Gdy dodatnie kąty wychodzą po złej stronie."]]};
+    ["rot_inv", "Kierunek obrotu", v => v ? "odwrócony" : "normalny", "Gdy dodatnie kąty wychodzą po złej stronie."]],
+  breath: [
+    ["br_win", "Okno analizy", v => `${v} s`, "Dłużej = pewniej i dokładniej, ale wolniej reaguje."],
+    ["br_thr", "Próg pewności", v => `${v} dB`, "Szczyt oddechu ponad medianę widma; niżej = czulej, więcej fałszywych."],
+    ["br_min", "Najwolniejszy oddech", v => `${v} /min`, ""],
+    ["br_max", "Najszybszy oddech", v => `${v} /min`, ""],
+    ["br_apnea", "Alarm bezdechu po", v => `${v} s`, "Bez oddechu tak długo po wcześniejszym wykryciu = BEZDECH."],
+    ["br_dist", "Odległość osoby", v => `${v.toFixed(1)} m`, "Tylko do szacunku ruchu klatki (siła echa)."],
+    ["aim", "Kierunek reflektora", v => `${v > 0 ? "+" : ""}${v}°`, "Na osobę. Wspólny z trybem Dopplera."]]};
 let SPEC = {}, settings = {};
 function buildSliders(spec) {
   SPEC = spec;
@@ -635,6 +729,7 @@ function connect() {
       if (m.spec) { buildSliders(m.spec); updateSettings(m.settings); }
     }
     else if (m.type === "settings") updateSettings(m.settings);
+    else if (m.type === "breath") { if (viewMode !== "breath") showMode("breath"); onBreath(m); }
     else if (m.type === "scan") { if (viewMode !== "scan") showMode("scan"); onScan(m); }
     else if (m.type === "scan_status") { if (viewMode !== "scan") showMode("scan"); onScanStatus(m); }
     else if (m.type === "mode") { showMode(m.mode); $("msg").textContent = ""; }
@@ -657,6 +752,8 @@ $("recbtn").onclick = async () => {
 window.addEventListener("resize", () => {
   if (cfg && viewMode === "doppler") setupWaterfall();
   if (viewMode === "range") { setupRangeHist(); if (lastRange) drawRange(lastRange); }
+  if (viewMode === "breath" && lastBreath) drawBreath(lastBreath);
+  if (viewMode === "scan") drawPolar();
 });
 connect();
 </script>
