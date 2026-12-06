@@ -23,32 +23,57 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "cad", "Assembly_main")
 OUT = os.path.join(HERE, "rysunki")
 
-PRINT = "#dfe2e7"     # nieruchoma rama (druk 3D)
-ROT = "#1f3a68"       # wieniec zębaty (obraca się z reflektorem)
-CAP = "#d6336c"       # głowica TX (akcent)
-METAL = "#b9c0c9"     # aluminium
-REFL_W = "#f3f3f0"    # reflektor: biały stelaż
-REFL_B = "#2a2c31"    # reflektor: czarne ścianki
-GEAR = "#5b6470"      # zębnik
+# kolory jak w prototypie (zdjęcia w docs/zdjecia/)
+BLACK = "#38393d"     # czarny druk 3D: nogi, łuki, wieniec, głowica, półka
+BASE = "#ef3b4f"      # czerwona podstawa
+METAL = "#c3c8cf"     # folia / krążek aluminiowy
+REFL_W = "#f3f3f0"    # reflektor: białe ścianki od środka
+REFL_B = "#2a2c31"    # reflektor: czarny stelaż od zewnątrz
+GEAR = "#2f3034"      # zębnik
 MOTOR = "#26282c"
+BRASS = "#c9a24a"     # mosiężne sworznie
 
 MOTOR_XZ = (-53.2, -35.6)  # oś silnika w podstawie
 
 # plik: (nazwa, kolor, lista transformacji); transformacja = (kąt wokół Y [deg], przesunięcie xyz, Z-up->Y-up)
 PARTS = {
-    "Assembly 1 - Part 1 (3).step": ("Podstawa Ø230 mm", PRINT, [(0, (0, 0, 0), False)]),
-    "Assembly 1 - Part 1 (10).step": ("Noga (×3)", PRINT, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
-    "Assembly 1 - Part 1 (1).step": ("Łuk nośny (×3)", PRINT, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
-    "Assembly 1 - Part 1 (14).step": ("Tuleja (×2)", PRINT, [(a, (0, 0, 0), False) for a in (0, 120)]),
-    "Assembly 1 - Part 2.step": ("Wieniec zębaty 80 z, Ø190", ROT, [(0, (0, -6, 0), True)]),
+    "Assembly 1 - Part 1 (3).step": ("Podstawa Ø230 mm", BASE, [(0, (0, 0, 0), False)]),
+    "Assembly 1 - Part 1 (10).step": ("Noga (×3)", BLACK, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
+    "Assembly 1 - Part 1 (1).step": ("Łuk nośny (×3)", BLACK, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
+    "Assembly 1 - Part 1 (14).step": ("Tuleja (×2)", BLACK, [(a, (0, 0, 0), False) for a in (0, 120)]),
+    "Assembly 1 - Part 2.step": ("Wieniec zębaty 80 z, Ø190", BLACK, [(0, (0, -6, 0), True)]),
     "Assembly 1 - Spur gear (16 teeth).step": ("Zębnik 16 z (m = 2)", GEAR, [(0, (MOTOR_XZ[0], 3, MOTOR_XZ[1]), True)]),
     "Assembly 1.step": ("Silnik krokowy NEMA17", MOTOR, [(0, (MOTOR_XZ[0], -54, MOTOR_XZ[1]), False)]),
     "Assembly 1 - Part 1 (8).step": ("Reflektor kątowy 90° (stelaż)", REFL_W, [(0, (0, 0, 0), False)]),
-    "Assembly 1 - Part 3.step": ("Reflektor kątowy 90° (ścianki)", REFL_B, [(0, (0, 0, 0), False)]),
-    "Assembly 1 - Part 1 (9).step": ("Półka z ekranem Ø84 mm", METAL, [(0, (0, 0, 0), False)]),
-    "Assembly 1 - Part 1.step": ("Sworzeń (×3)", PRINT, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
-    "Assembly 1 - Part 1 (4).step": ("Głowica TX Ø84 mm", CAP, [(0, (0, 0, 0), False)]),
+    "Assembly 1 - Part 3.step": ("Reflektor kątowy 90° (ścianki)", REFL_W, [(0, (0, 0, 0), False)]),
+    "Assembly 1 - Part 1 (9).step": ("Półka pod odbiornik Ø84 mm", BLACK, [(0, (0, 0, 0), False)]),
+    "Assembly 1 - Part 1.step": ("Sworzeń (×3)", BRASS, [(a, (0, 0, 0), False) for a in (0, 120, 240)]),
+    "Assembly 1 - Part 1 (4).step": ("Głowica Ø84 mm", BLACK, [(0, (0, 0, 0), False)]),
 }
+
+
+def extras():
+    """Elementy spoza CAD, dorysowane według zdjęć prototypu (położenia przybliżone)."""
+    def cyl(c, r, h, color):
+        return pv.Cylinder(center=c, direction=(0, 1, 0), radius=r, height=h, resolution=60), color
+
+    def box(x0, x1, y0, y1, z0, z1, color):
+        return pv.Box(bounds=(x0, x1, y0, y1, z0, z1)), color
+
+    a = np.radians(-118)                                 # sterownik obok zębnika
+    lx, lz = 90 * np.cos(a), 90 * np.sin(a)
+    tri = pv.PolyData(np.array([[0, 146.5, 34.2], [77, 146.5, -42], [-77, 146.5, -42]]), faces=[3, 0, 1, 2])
+    return [
+        cyl((0, 256 + 55, 0), 5, 110, MOTOR),            # antena TX (pionowo w górę z głowicy)
+        cyl((0, 256 + 62, 0), 36, 1.0, METAL),           # krążek Al na antenie TX (reflektor)
+        cyl((0, 203, 0), 128, 1.2, METAL),               # ekran z folii między TX a RX
+        box(-10, 30, 207, 226, -12, 14, "#2f6fd6"),      # XIAO ESP32-C3 + nRF24 pod głowicą (niebieska taśma)
+        box(-26, 26, 170, 180, -14, 14, "#e9eaec"),      # ESP32-S3 (odbiornik SDR) na półce
+        cyl((0, 163 - 50, 0), 5, 100, MOTOR),            # antena RX zwisająca w dół do reflektora
+        (tri.extrude((0, 1.5, 0), capping=True), METAL), # nakrywka z folii na reflektorze
+        box(lx - 22, lx + 22, 24, 26, lz - 22, lz + 22, "#d62f3a"),  # L298N (czerwona płytka)
+        box(lx - 12, lx + 12, 26, 40, lz - 8, lz + 8, MOTOR),         # radiator L298N
+    ]
 
 
 def mesh(path, size):
@@ -100,13 +125,15 @@ def add(pl, pd, color, metal=False):
 
 # opisy na rysunku z opisami: punkt zaczepienia (model, mm), strona etykiety
 LABELS = {
-    "Antena nadawcza (TX) w głowicy: krążek Al\n(reflektor) + ekran od góry": ((0, 245, -30), "R"),
-    "Półka z ekranem: oddziela TX od RX\n(mniejszy przeciek nadajnik → odbiornik)": ((30, 167, 25), "R"),
-    "Antena odbiorcza (RX), w połowie\nwysokości, skierowana w dół": ((0, 150, 0), "L"),
-    "Obrotowy reflektor kątowy 90°:\nkierunek wiązki = kąt obrotu": ((-45, 110, -10), "L"),
+    "Antena nadawcza (TX) z krążkiem Al\n(reflektor kierujący falę w dół)": ((-30, 318, -15), "R"),
+    "Nadajnik: XIAO ESP32-C3 + nRF24L01+\npod głowicą": ((10, 216, -12), "R"),
+    "Ekran z folii Al między TX a RX\n(mniejszy przeciek nadajnik → odbiornik)": (("LEFTMOST", [(128 * np.cos(a), 203, 128 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 90)]), "L"),
+    "Odbiornik ESP32-S3 (SDR) na półce": ((-26, 175, 0), "L"),
+    "Antena odbiorcza (RX) skierowana w dół,\nreflektor nakryty folią od góry": ((0, 90, 0), "L"),
+    "Obrotowy reflektor kątowy 90°:\nkierunek wiązki = kąt obrotu": ((-38, 118, -3), "R"),
     "Wieniec zębaty 80 z\n(obraca się z reflektorem)": (("LEFTMOST", [(88 * np.cos(a), 15, 88 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 72)]), "L"),
-    "NEMA17 + zębnik 16 z\n(przełożenie 1:5)": ((-53.2, -40, -35.6), "L"),
-    "Łuki nośne (×3) i nogi (×3):\nnieruchoma rama, druk 3D": ((-95, 150, 60), "R"),
+    "NEMA17 + zębnik 16 z (1:5),\nsterownik Pico W + L298N obok": ((-53.2, -40, -35.6), "L"),
+    "Rama: czerwona podstawa, czarne\nłuki i nogi, druk 3D": ((-95, 150, 60), "R"),
 }
 
 
@@ -169,15 +196,17 @@ def main():
         P, T = raw[f]
         for ang, shift, zup in tfs:
             placed.append((polydata(place(P, ang, shift, zup), T), color, color == METAL))
+    for pd, color in extras():
+        placed.append((pd.triangulate().compute_normals(split_vertices=True, feature_angle=35), color, color == METAL))
 
     views = {
         # pozycja kamery (kierunek od środka), widok w górę Y
         "izo": (np.array([0.9, 0.55, 1.0]), False),
-        "izo2": (np.array([-1.0, 0.5, -0.55]), False),
+        "izo2": (np.array([-0.45, 0.3, -1.0]), False),
         "bok": (np.array([0.0, 0.0, 1.0]), True),
         "gora": (np.array([0.0, 1.0, 0.0001]), True),
     }
-    center = np.array([0.0, 80.0, 0.0])
+    center = np.array([0.0, 135.0, 0.0])
     anchors = {}
     for tag, (d, ortho) in views.items():
         pl = plotter((1400, 1400))

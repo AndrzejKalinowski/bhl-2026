@@ -38,6 +38,7 @@ nav.toc a{color:var(--band);text-decoration:none;font-weight:600}
 .panel{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:clamp(14px,2vw,24px)}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
 .cols.w{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2vw,20px)}.photos.two{grid-template-columns:repeat(2,minmax(0,1fr))}.photos img{aspect-ratio:3/4;object-fit:cover;width:100%;border-radius:6px;display:block}.photos figcaption{font-size:.85em;margin-top:6px}
 figure{margin:0}
 figure img{width:100%;display:block;border-radius:6px;background:#fff}
 figcaption{font-size:14px;color:var(--muted);margin-top:8px}
@@ -151,14 +152,21 @@ footer{color:var(--muted);font-size:14px}
 <section class="band" id="mechanika" style="padding-top:0"><div class="wrap">
  <h2>4. Mechanika: obrotnica z reflektorem kątowym</h2>
  <figure class="panel"><img src="rysunki/cad_zlozenie_izo2_opis.png" alt="Złożenie radaru z opisami: głowica z anteną nadawczą, półka z ekranem, antena odbiorcza, obrotowy reflektor kątowy, wieniec zębaty, silnik NEMA17, łuki i nogi">
- <figcaption>Rys. 3. Złożenie z modelu CAD (Onshape), wyrenderowane z plików STEP w repozytorium (<code>docs/render_cad.py</code>). Antena nadawcza jest na górze, odbiorcza pod półką z ekranem, a między nimi obraca się reflektor kątowy.</figcaption></figure>
+ <figcaption>Rys. 3. Złożenie z modelu CAD (Onshape), wyrenderowane z plików STEP w repozytorium (<code>docs/render_cad.py</code>). Anteny, ekrany z folii i płytki elektroniki dorysowano według zdjęć prototypu, więc ich położenie jest przybliżone.</figcaption></figure>
+ <div class="photos sec">
+  <figure><img src="zdjecia/prototyp_stadion.jpg" alt="Prototyp radaru Rabyte przy oknie z widokiem na Wisłę: czerwona podstawa, czarne łuki, reflektor kątowy, antena nadawcza na górze"><figcaption>Fot. 1. Prototyp: antena TX z krążkiem Al na górze, pod nią ekran z folii, antena RX w reflektorze.</figcaption></figure>
+  <figure><img src="zdjecia/prototyp_przod_blisko.jpg" alt="Zbliżenie głowicy: elektronika nadajnika pod niebieską taśmą, ekran z folii, odbiornik ESP32-S3 na półce, antena RX skierowana w dół"><figcaption>Fot. 2. Głowica od dołu: nadajnik pod taśmą, ekran, ESP32-S3 na półce, antena RX w dół.</figcaption></figure>
+  <figure><img src="zdjecia/prototyp_okablowanie_l298n.jpg" alt="Napęd: zębnik zazębiony z wieńcem, sterownik L298N i Pico W na podstawie"><figcaption>Fot. 3. Napęd: zębnik 16 z na wieńcu 80 z, obok L298N i Pico W.</figcaption></figure>
+ </div>
  <div class="cols w sec">
   <div>
-   <p>Konstrukcję zaprojektowaliśmy w Onshape. Wysokość około 35 cm, podstawa Ø230 mm. Składa się z trzech zespołów:</p>
+   <p>Konstrukcję zaprojektowaliśmy w Onshape i wydrukowaliśmy w 3D. Wysokość z anteną około 45 cm, podstawa Ø230 mm. Od góry do dołu:</p>
    <ul>
-    <li><b>Rama (nieruchoma):</b> tarcza Ø230 mm na trzech nogach oraz trzy łuki nośne, które trzymają głowicę nad osią obrotu. Wszystko drukowane w 3D.</li>
-    <li><b>Anteny (nieruchome):</b> antena nadawcza siedzi w głowicy na górze, z aluminiowym krążkiem jako reflektorem i dodatkowym ekranem od góry. Antena odbiorcza wisi w połowie wysokości, skierowana w dół. Między nimi jest półka Ø84 mm na trzech sworzniach, przedzielona ekranem, który ogranicza przeciek z nadajnika do odbiornika.</li>
-    <li><b>Część obrotowa:</b> reflektor kątowy 90° (ścianki około 150×130 mm) stoi na wieńcu zębatym 80 z (Ø190 mm, moduł 2). Silnik krokowy NEMA17 pod podstawą napędza go zębnikiem 16 z, czyli przełożenie wynosi 1:5. Obrót reflektora ustawia kierunek, w którym radar „patrzy”. Kontaktron z magnesem wyznacza pozycję zerową.</li>
+    <li><b>Antena nadawcza (TX):</b> pionowa antena prętowa wystaje z głowicy do góry. Mały krążek aluminiowy na antenie działa jak reflektor i kieruje falę w dół, do reflektora kątowego.</li>
+    <li><b>Ekran z folii aluminiowej:</b> pod głowicą, między nadajnikiem (XIAO ESP32-C3 + nRF24L01+) a odbiornikiem. Ogranicza przeciek z anteny nadawczej prosto do odbiorczej.</li>
+    <li><b>Antena odbiorcza (RX):</b> odbiornik ESP32-S3 leży na półce Ø84 mm na trzech mosiężnych sworzniach. Jego antena zwisa w dół do wnętrza reflektora, a reflektor jest od góry nakryty folią.</li>
+    <li><b>Część obrotowa:</b> reflektor kątowy 90° (ścianki około 150×130 mm, białe od środka) stoi na czarnym wieńcu zębatym 80 z (Ø190 mm, moduł 2). Silnik krokowy NEMA17 pod podstawą napędza go zębnikiem 16 z, czyli przełożenie wynosi 1:5. Obrót reflektora ustawia kierunek, w którym radar „patrzy”, a anteny pozostają nieruchome.</li>
+    <li><b>Rama:</b> czerwona podstawa Ø230 mm na trzech czarnych nogach i trzy czarne łuki nośne, które trzymają głowicę nad osią obrotu.</li>
    </ul>
   </div>
   <figure class="panel"><img src="rysunki/cad_czesci.png" alt="Rendery części z modelu CAD z wymiarami">
@@ -197,6 +205,21 @@ footer{color:var(--muted);font-size:14px}
     <li><b>Lokalizator</b> (Pico W + GPS + IMU): strona WWW pod <code>lokalizator.local</code>, dane JSON, nagrywanie logu CSV z przyspieszeniem, prędkością kątową, prędkością i położeniem z IMU oraz pozycją GPS.</li>
    </ul>
    <p class="note">Zworki ENA/ENB na L298N są zdjęte, bo prąd cewek ustawia PWM z Pico. Silnik ma osobne zasilanie ze wspólną masą.</p>
+  </div>
+ </div>
+ <h3>Rozmieszczenie i okablowanie</h3>
+ <div class="cols sec">
+  <div>
+   <ul>
+    <li><b>Raspberry Pi</b> (obudowa z radiatorem i dwoma wentylatorami) stoi obok radaru. Zasilanie przez USB-C, Ethernet do routera Wi-Fi, przez który telefon otwiera podgląd.</li>
+    <li><b>Dwa kable USB</b> (pomarańczowe) biegną z Raspberry Pi w górę wzdłuż jednego łuku, przymocowane taśmą. Jeden idzie do nadajnika nad ekranem z folii, drugi do odbiornika ESP32-S3 pod ekranem. Kable nie przechodzą przez część obrotową, więc reflektor może się obracać bez ograniczeń.</li>
+    <li><b>Napęd:</b> L298N (czerwona płytka) i Pico W leżą na podstawie obok zębnika. Przewody silnika i sterowania to kolorowe zworki, a osobne przewody czerwony i czarny doprowadzają zasilanie silnika.</li>
+    <li><b>Anteny:</b> nadawcza wychodzi przez głowicę do góry, odbiorcza zwisa z półki w dół.</li>
+   </ul>
+  </div>
+  <div class="photos two">
+   <figure><img src="zdjecia/prototyp_raspberry.jpg" alt="Raspberry Pi w obudowie z wentylatorami obok radaru, pomarańczowe kable USB biegnące do głowicy"><figcaption>Fot. 4. Raspberry Pi obok radaru i kable USB do głowicy.</figcaption></figure>
+   <figure><img src="zdjecia/prototyp_z_gory.jpg" alt="Widok z góry: ekran z folii, głowica z anteną, sterownik L298N z przewodami przy zębniku"><figcaption>Fot. 5. Widok z góry: ekran z folii, głowica, sterownik przy zębniku.</figcaption></figure>
   </div>
  </div>
 </div></section>

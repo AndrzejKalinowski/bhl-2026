@@ -18,7 +18,7 @@
 ## Do uzupełnienia przed 12:00
 
 1. **Zdjęcie/film demo** na slajd „Demo” (pusta ramka po lewej). Najlepiej zrzut `radar_live` z prążkiem idącej osoby i kanałem oddechu, albo krótki film.
-2. **Zdjęcie prototypu** na slajd „Rozwiązanie” (teraz jest tam render CAD) i ewentualnie do dokumentacji (sekcja 4).
+2. ~~Zdjęcie prototypu~~: jest na slajdzie „Rozwiązanie” i w dokumentacji (Fot. 1–5, `docs/zdjecia/`).
 3. ~~Zrzuty złożenia z Onshape~~: zrobione, złożenie odtworzone w `render_cad.py` (rys. 3 z opisami anten).
 4. **Pytania z `docs/PYTANIA.md`**: model Pi, materiał reflektora, położenie anten, przełożenie, druk 3D, czy SFCW mierzony metrówką. Jeśli odpowiedź różni się od mojego założenia, popraw dokumentację (miejsca podane w pytaniach).
 5. **Skład zespołu i role** na slajdach „cover” i „zespol”: wpisałem 4 nazwiska z commitów.

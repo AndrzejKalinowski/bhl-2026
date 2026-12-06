@@ -16,7 +16,7 @@ BLOBS = {
     "a9c9fcc3a8b931ce2f2fcb83e7dc8831": "../rysunki/zasieg_cele_ciemny.png",
     "f6d47a71f956cf21bfc942f674f64636": "../rysunki/schemat_blokowy_ciemny.png",
     "84bdf23e47372a6f2b211671790c4feb": "../rysunki/cad_czesci.png",
-    "87a54af8e7c0d3f02b60e70cb04bea33": "../rysunki/cad_zlozenie_izo2.png",
+    "bc2a2d69857fe930b70f8549cad9a87b": "../zdjecia/prototyp_stadion.jpg",
 }
 BASE = """* { margin: 0 }
 body { font: 32px/1.2 sans-serif; margin:0 }
