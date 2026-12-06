@@ -3,3 +3,4 @@ __pycache__/
 recordings/
 range_cal.json
 range_bg.npz
+__pycache__/

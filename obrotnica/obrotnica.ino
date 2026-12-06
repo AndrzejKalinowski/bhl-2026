@@ -39,7 +39,7 @@
 // ---------------- mechanika - dopasuj do sprzetu ----------------
 #define MOTOR_STEPS   200     // krokow pelnych na obrot silnika (1,8 st)
 #define HALF_STEP     true    // true: polkroki (plynniej, 2x rozdzielczosc); false: pelne kroki (wiecej momentu)
-#define GEAR_RATIO    1.0f    // obroty silnika na 1 obrot reflektora (np. 3.0 dla paska 60:20)
+#define GEAR_RATIO    5.0f    // obroty silnika na 1 obrot reflektora (np. 3.0 dla paska 60:20)
 #define DIR_INVERT    false   // true, jezeli dodatni kat kreci w zla strone
 #define REED_ACTIVE   LOW     // kontaktron zwarty = LOW
 #define RUN_DUTY      100     // prad w ruchu [% PWM]; L298N przy 30% nie ruszal silnika

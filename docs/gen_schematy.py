@@ -62,7 +62,7 @@ def schemat_elektryczny(tn, th):
             "cyfrowe, pomarańczowy = tor RF (koncentryk), szary = USB.", fontsize=9, color=th["muted"], va="top")
 
     # Raspberry Pi (środek)
-    box(ax, 6.4, 3.6, 3.0, 3.0, "Raspberry Pi", "Linux, Python + NumPy\nDSP, serwer WWW :8080\n"
+    box(ax, 6.4, 3.6, 3.0, 3.0, "Raspberry Pi 4B", "Linux, Python + NumPy\nDSP, serwer WWW :8080\n"
         "4× USB (zasilanie + dane)\nWi-Fi / Ethernet → przeglądarka", th, th["mcu"])
 
     # --- Nadajnik: XIAO ESP32-C3 + nRF24 (lewa góra)
@@ -112,7 +112,8 @@ def schemat_elektryczny(tn, th):
     wire(ax, [(6.0, 1.6), (7.0, 1.2)], th["pwr"], lw=2); ax.text(6.05, 0.95, "OUT3/4\n→ cewka B", fontsize=7.5,
                                                                   color=th["muted"])
     wire(ax, [(5.75, 0.95), (5.75, -0.05)], th["pwr"], lw=2.2)
-    ax.text(5.85, -0.05, "+V silnika (zasilacz / akumulator) + wspólna GND", fontsize=7.8, color=th["pwr"])
+    ax.text(5.85, -0.05, "+V silnika: 8× AA (~12 V) przez wyłącznik W2 + wspólna GND z Pico", fontsize=7.8,
+            color=th["pwr"])
     wire(ax, [(1.6, 4.2), (1.6, 4.6), (6.4, 4.6)], th["usb"], lw=2.2)
     ax.text(2.0, 4.68, "USB (szeregowy 115200: komendy, DONE <kąt>)", fontsize=8, color=th["muted"])
 
@@ -138,8 +139,8 @@ def schemat_elektryczny(tn, th):
     ax.text(10.5, 5.1, "Wi-Fi / Ethernet → przeglądarka\nhttp://<Pi>:8080 (podgląd radaru)", fontsize=8.5,
             color=th["ink"], va="center")
     # zasilanie Pi
-    wire(ax, [(7.9, 3.6), (7.9, 2.95), (9.6, 2.95)], th["pwr"], lw=2.2)
-    ax.text(9.7, 2.95, "5 V / 3 A\npowerbank lub akumulator", fontsize=8, color=th["pwr"], va="center")
+    wire(ax, [(7.9, 3.6), (7.9, 2.75)], th["pwr"], lw=2.2)
+    ax.text(8.02, 3.45, "zasilanie: USB-C 5 V / 3 A" + chr(10) + "step-down ← 2× 18650, wył. W1", fontsize=7.8, color=th["pwr"], va="top")
     fig.savefig(os.path.join(OUT, f"schemat_elektryczny_{tn}.png"), dpi=170, bbox_inches="tight",
                 facecolor=th["bg"])
     fig.savefig(os.path.join(OUT, f"schemat_elektryczny_{tn}.svg"), bbox_inches="tight", facecolor=th["bg"])
@@ -187,8 +188,148 @@ def schemat_blokowy(tn, th):
     plt.close(fig)
 
 
+def _save(fig, name, tn, th):
+    fig.savefig(os.path.join(OUT, f"{name}_{tn}.png"), dpi=170, bbox_inches="tight", facecolor=th["bg"])
+    fig.savefig(os.path.join(OUT, f"{name}_{tn}.svg"), bbox_inches="tight", facecolor=th["bg"])
+    plt.close(fig)
+
+
+def arrow(ax, a, b, col, lw=1.6, ls="-"):
+    ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle="-|>", color=col, lw=lw, ls=ls,
+                                                    shrinkA=0, shrinkB=0))
+
+
+def schemat_zasilania(tn, th):
+    """Dwa niezależne obwody z baterii, każdy z własnym wyłącznikiem."""
+    fig, ax = plt.subplots(figsize=(15, 7.2))
+    ax.set_xlim(0, 15); ax.set_ylim(0, 7.2); ax.axis("off")
+    fig.patch.set_facecolor(th["bg"])
+    ax.text(0.1, 7.05, "Zasilanie z baterii: dwa niezależne obwody", fontsize=14, weight="bold", color=th["ink"],
+            va="top")
+    ax.text(0.1, 6.62, "Obwód 1 zasila elektronikę (Raspberry Pi rozdaje 5 V po USB), obwód 2 tylko silnik. "
+            "Wspólna masa L298N ↔ Pico W. Moce: szacunek, do zmierzenia.", fontsize=9, color=th["muted"], va="top")
+    # obwód 1
+    ax.text(0.1, 5.95, "OBWÓD 1 · ELEKTRONIKA", fontsize=9, weight="bold", color=th["muted"])
+    box(ax, 0.2, 4.2, 2.3, 1.5, "2× 18650 (2S)", "7,4 V nom. (6–8,4 V)\n~3 Ah ≈ 22 Wh", th, th["act"])
+    box(ax, 3.1, 4.55, 1.3, 0.8, "W1", "wyłącznik", th)
+    box(ax, 5.0, 4.2, 2.4, 1.5, "Step-down", "przetwornica DC-DC\n→ 5,1 V / 3 A\nUSB-C", th, th["box"])
+    box(ax, 8.0, 4.0, 2.6, 1.9, "Raspberry Pi 4B", "DSP + serwer WWW\n3–5 W\nrozdaje 5 V po USB", th, th["mcu"])
+    for a, b in [((2.5, 4.95), (3.1, 4.95)), ((4.4, 4.95), (5.0, 4.95)), ((7.4, 4.95), (8.0, 4.95))]:
+        arrow(ax, a, b, th["pwr"], lw=2.2)
+    loads = [("ESP32-S3 (odbiornik SDR)", "~0,5 W, strumień IQ"), ("XIAO ESP32-C3 + nRF24", "~0,3 W, nadajnik"),
+             ("Pico W (obrotnica, logika)", "~0,1 W")]
+    for i, (t, sub) in enumerate(loads):
+        y = 5.6 - i * 0.98
+        box(ax, 11.6, y - 0.42, 3.2, 0.86, t, sub, th, th["mcu"])
+        wire(ax, [(10.6, 4.95), (11.1, 4.95), (11.1, y), (11.6, y)], th["usb"], lw=1.8)
+    ax.text(10.65, 4.62, "USB 5 V" + chr(10) + "+ dane", fontsize=8, color=th["muted"], va="top")
+    # obwód 2
+    ax.text(0.1, 2.85, "OBWÓD 2 · SILNIK OBROTNICY", fontsize=9, weight="bold", color=th["muted"])
+    box(ax, 0.2, 1.05, 2.3, 1.55, "8× AA", "~12 V (alkaliczne)\n9,6 V (NiMH)", th, th["act"])
+    box(ax, 3.1, 1.4, 1.3, 0.8, "W2", "wyłącznik", th)
+    box(ax, 5.0, 1.05, 2.4, 1.55, "L298N", "+12V, GND\nzworka 5V-EN: logika\nz własnego stabilizatora", th,
+        th["act"])
+    box(ax, 8.0, 1.05, 2.6, 1.55, "Silnik NEMA17", "prąd tylko w ruchu\n(HOLD 0: na postoju 0 W)\n"
+        "w ruchu kilka W", th, th["act"])
+    for a, b in [((2.5, 1.8), (3.1, 1.8)), ((4.4, 1.8), (5.0, 1.8))]:
+        arrow(ax, a, b, th["pwr"], lw=2.2)
+    wire(ax, [(7.4, 2.15), (8.0, 2.15)], th["pwr"], lw=2); wire(ax, [(7.4, 1.5), (8.0, 1.5)], th["pwr"], lw=2)
+    ax.text(7.45, 2.27, "OUT1/2", fontsize=7.3, color=th["muted"]); ax.text(7.45, 1.28, "OUT3/4", fontsize=7.3,
+                                                                           color=th["muted"])
+    wire(ax, [(6.2, 1.05), (6.2, 0.55), (14.6, 0.55), (14.6, 3.22)], th["ink"], lw=1.5, ls=(0, (4, 3)))
+    ax.text(8.3, 0.33, "wspólna GND (L298N ↔ Pico W) i sygnały ENA/IN1–IN4/ENB z Pico", fontsize=8,
+            color=th["muted"])
+    ax.text(11.0, 2.75, "Czas pracy (szacunek):\nelektronika ~4–5 h z 2× 18650\n(Pi ~4 W, sprawność ~90%).\n"
+            "Silnik pobiera tylko\nw trakcie obrotu.", fontsize=8.6, color=th["ink"], va="top", linespacing=1.4)
+    _save(fig, "schemat_zasilania", tn, th)
+
+
+def tryby_pracy(tn, th):
+    """Architektura oprogramowania: radar_live.py i cztery tryby."""
+    fig, ax = plt.subplots(figsize=(16, 9.4))
+    ax.set_xlim(0, 16); ax.set_ylim(0, 9.4); ax.axis("off")
+    fig.patch.set_facecolor(th["bg"])
+    ax.text(0.1, 9.25, "Oprogramowanie: jeden program, cztery tryby pracy", fontsize=14, weight="bold",
+            color=th["ink"], va="top")
+    ax.text(0.1, 8.85, "radar_live.py startuje sam po włączeniu Pi (usługa systemd „radar”), steruje całym "
+            "sprzętem i serwuje stronę http://rabyte-bhl.local:8080. Zakładkę zmienia się jednym kliknięciem.",
+            fontsize=9, color=th["muted"], va="top")
+    # sprzęt (lewa kolumna)
+    hw = [("XIAO + nRF24 (nadajnik)", "USB 115200: CW <kan> <moc>,\nCH <kan>, OFF → OK"),
+          ("ESP32-S3 (odbiornik SDR)", "a) esp-sdr-bridge → rtl_tcp :1234\n    (IQ 250 kS/s, ciągle)\n"
+           "b) bezpośrednio: FREQ, CAP16"),
+          ("Pico W (obrotnica)", "USB 115200: HOME, GOTO <kąt>\n→ OK … DONE <kąt>, HOLD 0")]
+    for i, (t, sub) in enumerate(hw):
+        box(ax, 0.2, 6.55 - i * 2.05, 3.4, 1.75, t, sub, th, th["mcu"])
+    # rdzeń
+    box(ax, 4.4, 1.0, 7.2, 7.25, "radar_live.py (Raspberry Pi 4B)", "", th, th["box"])
+    modes = [("Doppler", "mostek IQ → RadarDSP → spektrogram,\nenergia +/−, wykrycie z podtrzymaniem;\n"
+              "reflektor na kąt z suwaka", th["sens"]),
+             ("Odległość (SFCW)", "mostek zatrzymany; 8 położeń odbiornika,\nnadajnik ±6 MHz; profil = FFT(P/P_tło)",
+              th["act"]),
+             ("Skan", "IQ → energia ruchu na każdym kierunku;\nobrotnica GOTO → czekanie → pomiar",
+              th["sens"]),
+             ("Oddech", "IQ → amplituda |z| → widmo 0,1–0,6 Hz;\ntempo, BEZDECH, ruch klatki", th["sens"])]
+    for i, (t, sub, f) in enumerate(modes):
+        box(ax, 4.65, 6.55 - i * 1.4, 6.7, 1.2, t, sub, th, f)
+    ax.text(4.65, 1.35, "wspólne: suwaki ustawień (POST /set), tło zapisywane na dysk,\nkalibracja odległości, "
+            "nagrywanie surowych danych", fontsize=8.5, color=th["muted"], va="top", linespacing=1.4)
+    for i, y in enumerate([7.4, 5.35, 3.3]):
+        arrow(ax, (3.6, y), (4.4, y), th["usb"], lw=1.8)
+        arrow(ax, (4.4, y - 0.25), (3.6, y - 0.25), th["usb"], lw=1.2)
+    # przeglądarka
+    box(ax, 12.4, 4.3, 3.4, 3.95, "Przeglądarka", "telefon / tablet / laptop\n\nzakładki:\n"
+        "Doppler · Odległość · Skan · Oddech\n\nspektrogram, profil, mapa\nbiegunowa, przebieg oddechu,\n"
+        "suwaki", th, th["mcu"])
+    arrow(ax, (11.6, 6.6), (12.4, 6.6), th["sig"], lw=2)
+    ax.text(11.65, 6.75, "SSE ~10/s", fontsize=8, color=th["muted"])
+    arrow(ax, (12.4, 5.6), (11.6, 5.6), th["sig"], lw=1.4)
+    ax.text(11.65, 5.3, "POST /mode\n/set /range/…", fontsize=7.6, color=th["muted"])
+    box(ax, 12.4, 1.0, 3.4, 2.6, "systemd: radar.service", "start po włączeniu Pi\nrestart po błędzie (3 s)\n"
+        "Wi-Fi bez usypiania\njournalctl -u radar -f", th, th["box"])
+    _save(fig, "tryby_pracy", tn, th)
+
+
+def algorytmy(tn, th):
+    """Trzy tory: odległość, skan, oddech — krok po kroku."""
+    fig, ax = plt.subplots(figsize=(16, 8.0))
+    ax.set_xlim(0, 16); ax.set_ylim(0.9, 8.4); ax.axis("off")
+    fig.patch.set_facecolor(th["bg"])
+    ax.text(0.1, 8.25, "Algorytmy trybów: odległość, skan, oddech", fontsize=14, weight="bold", color=th["ink"],
+            va="top")
+    lanes = [
+        ("ODLEGŁOŚĆ (SFCW)", th["act"], [
+            "Odbiornik stoi\nw 8 położeniach\n(LO co 11 MHz)", "Nadajnik CH k\n±6 MHz wokół LO\n(81 kanałów)",
+            "5 zrzutów CAP16\n2048 próbek\nmediana mocy tonu", "Zszycie segmentów\n(wspólne kanały)\nskoki ~1 dB",
+            "d = P/P_tło − 1\n− trend, okno\nHanna", "FFT po kanałach\nR = c·τ/2 + korekta\npik ≥ 10 dB"]),
+        ("SKAN", th["sens"], [
+            "GOTO kąt\n(krok 20°,\nw kółko)", "DONE → czekanie\n0,4 s (drgania,\nfiltry)",
+            "Pomiar 0,6 s:\nenergia ruchu\n+ i − (dBc)", "Tło kierunku:\n20. percentyl\nhistorii",
+            "Ruch, gdy\n≥ 6 dB ponad tło;\nkierunek z +/−", "Klin na mapie\nbiegunowej;\npełne koło ~25 s"]),
+        ("ODDECH", th["sens"], [
+            "|z| przecieku\n(faza bezużyteczna:\nszum oscylatorów)", "Średnia do\n10 próbek/s,\nokno 30 s",
+            "Modulacja\nwzględna, pasmo\n0,08–0,8 Hz", "Widmo: szczyt\nw 6–36 /min,\npewność ≥ 10 dB",
+            "Bramka ruchu\n(Doppler) i alarm\nBEZDECH > 12 s", "Ruch klatki:\nd ≥ λ/4π · m / ε\n(ε z odległości)"]),
+    ]
+    for li, (name, fill, steps) in enumerate(lanes):
+        y = 6.0 - li * 2.45
+        ax.text(0.15, y + 1.45, name, fontsize=10, weight="bold", color=th["muted"])
+        for i, t in enumerate(steps):
+            x = 0.15 + i * 2.64
+            ax.add_patch(FancyBboxPatch((x, y), 2.3, 1.3, boxstyle="round,pad=0.02,rounding_size=0.12",
+                                        fc=fill if i in (0, len(steps) - 1) else th["box"], ec=th["edge"], lw=1.2))
+            ax.text(x + 0.12, y + 1.15, f"{i + 1}", fontsize=9, color=th["muted"], va="top", weight="bold")
+            ax.text(x + 0.12, y + 0.88, t, fontsize=8.6, color=th["ink"], va="top", linespacing=1.3)
+            if i < len(steps) - 1:
+                arrow(ax, (x + 2.31, y + 0.65), (x + 2.63, y + 0.65), th["muted"], lw=1.4)
+    _save(fig, "algorytmy", tn, th)
+
+
 if __name__ == "__main__":
     for tn, th in THEMES.items():
         schemat_elektryczny(tn, th)
         schemat_blokowy(tn, th)
+        schemat_zasilania(tn, th)
+        tryby_pracy(tn, th)
+        algorytmy(tn, th)
     print("ok")

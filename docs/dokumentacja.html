@@ -128,7 +128,7 @@ footer{color:var(--muted);font-size:14px}
  <div class="panel scroll"><table class="stack">
   <thead><tr><th>Element</th><th>Model</th><th>Szt.</th><th>Funkcja</th><th>Interfejs</th><th>Cena [zł]*</th></tr></thead>
   <tbody>
-   <tr><td>Komputer</td><td>Raspberry Pi (model do uzupełnienia)</td><td class="n">1</td><td>DSP, serwer WWW, sterowanie</td><td>USB, Wi-Fi</td><td class="n">250</td></tr>
+   <tr><td>Komputer</td><td>Raspberry Pi 4B</td><td class="n">1</td><td>DSP, serwer WWW, sterowanie</td><td>USB, Wi-Fi</td><td class="n">250</td></tr>
    <tr><td>Odbiornik SDR</td><td>ESP32-S3-DevKit N8R8, firmware ESP-SDR</td><td class="n">1</td><td>odbiór IQ 2,4 GHz</td><td>USB</td><td class="n">55</td></tr>
    <tr><td>Sterownik nadajnika</td><td>Seeed XIAO ESP32-C3</td><td class="n">1</td><td>komendy z Pi → SPI</td><td>USB, SPI</td><td class="n">30</td></tr>
    <tr><td>Nadajnik</td><td>nRF24L01+</td><td class="n">1</td><td>ciągła nośna 2483 MHz</td><td>SPI</td><td class="n">10</td></tr>
@@ -278,6 +278,9 @@ footer{color:var(--muted);font-size:14px}
 
 <section class="band" id="odpornosc" style="padding-top:0"><div class="wrap">
  <h2>8. Odporność, energia i bezpieczeństwo</h2>
+ <figure class="panel sec"><img src="rysunki/schemat_zasilania_jasny.png" alt="Schemat zasilania z baterii: dwa obwody"><figcaption>Rys. 8. Zasilanie z baterii: 2× 18650 przez step-down do Raspberry Pi (rozdaje 5 V po USB), osobno 8× AA do silnika; każdy obwód ma wyłącznik.</figcaption></figure>
+ <figure class="panel sec"><img src="rysunki/tryby_pracy_jasny.png" alt="Architektura oprogramowania"><figcaption>Rys. 9. Jeden program, cztery tryby pracy, uruchamiany jako usługa systemd.</figcaption></figure>
+ <figure class="panel sec"><img src="rysunki/algorytmy_jasny.png" alt="Algorytmy trybów odległości, skanu i oddechu"><figcaption>Rys. 10. Algorytmy trybów odległości, skanu i oddechu.</figcaption></figure>
  <div class="cols">
   <div class="panel scroll"><h3 style="margin-top:0">Budżet mocy (szacunek, do zmierzenia)</h3><table>
    <thead><tr><th>Podzespół</th><th>Moc</th></tr></thead>
@@ -315,7 +318,7 @@ footer{color:var(--muted);font-size:14px}
   <div>
    <ul>
     <li><b>Projekt mechaniki:</b> CAD w Onshape (złożenie z 19 plików STEP: podstawa, nogi, łuki nośne, reflektor, półka z ekranem, głowica, przekładnia 16:80).</li>
-    <li><b>Wytwarzanie części:</b> druk 3D FDM. Koła zębate (zębnik 16 z i wieniec wewnętrzny) drukowane razem z konstrukcją, co daje przekładnię bez części kupnych.</li>
+    <li><b>Wytwarzanie części:</b> druk 3D FDM z PETG. Koła zębate (zębnik 16 z i wieniec wewnętrzny) drukowane razem z konstrukcją, co daje przekładnię bez części kupnych.</li>
     <li><b>Reflektor:</b> ścianki reflektora kątowego pokryte warstwą przewodzącą odbijającą falę 2,4 GHz.</li>
     <li><b>Elektronika:</b> moduły łączone przewodami na goldpinach i lutowane; tor RF koncentrykiem ze złączami SMA; wszystkie płytki zasilane i komunikujące się po USB z Raspberry Pi.</li>
     <li><b>Montaż:</b> połączenia śrubowe i sworznie w drukowanych gniazdach, silnik w gnieździe podstawy, kontaktron i magnes jako znacznik zera.</li>
@@ -328,7 +331,7 @@ footer{color:var(--muted);font-size:14px}
     <li><b>Narzędzia pomiarowe:</b> skrypty testów etapowych (<code>phase0_check.py</code>, <code>doppler_view.py</code>, <code>record.py</code>), nagrania surowych danych do analizy offline.</li>
     <li><b>Praca zespołowa:</b> repozytorium Git na GitHubie, małe commity, osobne katalogi na każdy podzespół.</li>
    </ul>
-   <p class="note">Materiał części drukowanych i reflektora zespół potwierdzi na prezentacji.</p>
+   <p class="note">Części drukowane są z PETG, a ścianki reflektora wykonano z blachy z puszki po napoju energetycznym.</p>
   </div>
  </div>
 </div></section>
