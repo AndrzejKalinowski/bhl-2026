@@ -17,7 +17,8 @@
 //   LIMIT <min> <max>  programowe granice ruchu [st] (domyslnie -720..720)
 //   ZERO               biezaca pozycja = 0 bez bazowania
 //   EN <0/1>           wylacza / wlacza prad cewek (0 = reflektor luzem)
-//   HOLD <0-100>       prad postoju w % (PWM na ENA/ENB; domyslnie 40, 0 = cewki bez pradu)
+//   RUN <0-100>        prad w ruchu w % (PWM na ENA/ENB; domyslnie 30)
+//   HOLD <0-100>       prad postoju w % (domyslnie 15, 0 = cewki bez pradu)
 //   CFG?               kroki/obrot, polkrok, przekladnia, kroki/st, predkosc, przysp., granice, HOLD
 //   PING               test lacza
 //
@@ -41,8 +42,8 @@
 #define GEAR_RATIO    1.0f    // obroty silnika na 1 obrot reflektora (np. 3.0 dla paska 60:20)
 #define DIR_INVERT    false   // true, jezeli dodatni kat kreci w zla strone
 #define REED_ACTIVE   LOW     // kontaktron zwarty = LOW
-#define RUN_DUTY      100     // prad w ruchu [% PWM]
-#define HOLD_DUTY     40      // prad na postoju [% PWM]; mniej = chlodniejszy mostek i silnik
+#define RUN_DUTY      30      // prad w ruchu [% PWM]; przy 12 V i cewce ~1,5-3 ohm wiecej grozi przegrzaniem
+#define HOLD_DUTY     15      // prad na postoju [% PWM]; mniej = chlodniejszy mostek i silnik
 #define HOLD_DELAY_MS 300     // po tylu ms od zatrzymania prad spada do HOLD
 
 const float STEPS_PER_DEG = MOTOR_STEPS * (HALF_STEP ? 2 : 1) * GEAR_RATIO / 360.0f;
@@ -63,7 +64,7 @@ bool moving = false, homed = false, enabled = true;
 uint32_t nextStepUs = 0, stoppedAt = 0;
 long stepsDone = 0;      // od poczatku biezacego ruchu (do rampy przyspieszania)
 float speedLimit = 0;    // chwilowe ograniczenie predkosci (bazowanie)
-int holdDuty = HOLD_DUTY;
+int holdDuty = HOLD_DUTY, runDuty = RUN_DUTY;
 bool holding = false;    // prad zmniejszony do HOLD
 
 enum HomeState { H_IDLE, H_SEEK, H_BACKOFF, H_APPROACH, H_EDGE2, H_CENTER };
@@ -92,7 +93,7 @@ void setEnabled(bool on) {
   if (on) {
     applyPhase();
     holding = !moving;
-    setDuty(moving ? RUN_DUTY : holdDuty);
+    setDuty(moving ? runDuty : holdDuty);
   } else {
     setDuty(0);
     digitalWrite(PIN_IN1, LOW); digitalWrite(PIN_IN2, LOW);
@@ -107,7 +108,7 @@ void startMove(long to, float vlim = 0) {
   moving = (target != pos);
   nextStepUs = micros();
   if (!enabled) setEnabled(true);
-  if (moving) { holding = false; setDuty(RUN_DUTY); }
+  if (moving) { holding = false; setDuty(runDuty); }
 }
 
 // Krok, gdy minal czas; predkosc z rampy: min(vmax, sqrt(2 a s_zrobione), sqrt(2 a s_pozostale))
@@ -242,9 +243,14 @@ void handle(char *line) {
     holdDuty = (int)v;
     if (enabled && !moving) { setDuty(holdDuty); holding = true; }
     Serial.println("OK");
+  } else if (!strcasecmp(cmd, "RUN")) {
+    if (!parseF(a1, v) || v < 0 || v > 100) { Serial.println("ERR RUN 0..100"); return; }
+    runDuty = (int)v;
+    if (moving) setDuty(runDuty);
+    Serial.println("OK");
   } else if (!strcasecmp(cmd, "CFG?")) {
-    Serial.printf("CFG %d %d %.3f %.3f %.1f %.1f %.1f %.1f %d\n", MOTOR_STEPS, HALF_STEP ? 1 : 0,
-                  GEAR_RATIO, STEPS_PER_DEG, vmax, acc, limMin, limMax, holdDuty);
+    Serial.printf("CFG %d %d %.3f %.3f %.1f %.1f %.1f %.1f %d %d\n", MOTOR_STEPS, HALF_STEP ? 1 : 0,
+                  GEAR_RATIO, STEPS_PER_DEG, vmax, acc, limMin, limMax, holdDuty, runDuty);
   } else if (!strcasecmp(cmd, "PING")) {
     Serial.println("OK");
   } else {
