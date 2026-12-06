@@ -17,8 +17,8 @@
 //   LIMIT <min> <max>  programowe granice ruchu [st] (domyslnie -720..720)
 //   ZERO               biezaca pozycja = 0 bez bazowania
 //   EN <0/1>           wylacza / wlacza prad cewek (0 = reflektor luzem)
-//   RUN <0-100>        prad w ruchu w % (PWM na ENA/ENB; domyslnie 30)
-//   HOLD <0-100>       prad postoju w % (domyslnie 15, 0 = cewki bez pradu)
+//   RUN <0-100>        prad w ruchu w % (PWM na ENA/ENB; domyslnie 100)
+//   HOLD <0-100>       prad postoju w % (domyslnie 50, 0 = cewki bez pradu)
 //   CFG?               kroki/obrot, polkrok, przekladnia, kroki/st, predkosc, przysp., granice, HOLD
 //   PING               test lacza
 //
@@ -42,8 +42,8 @@
 #define GEAR_RATIO    1.0f    // obroty silnika na 1 obrot reflektora (np. 3.0 dla paska 60:20)
 #define DIR_INVERT    false   // true, jezeli dodatni kat kreci w zla strone
 #define REED_ACTIVE   LOW     // kontaktron zwarty = LOW
-#define RUN_DUTY      30      // prad w ruchu [% PWM]; przy 12 V i cewce ~1,5-3 ohm wiecej grozi przegrzaniem
-#define HOLD_DUTY     15      // prad na postoju [% PWM]; mniej = chlodniejszy mostek i silnik
+#define RUN_DUTY      100     // prad w ruchu [% PWM]; L298N przy 30% nie ruszal silnika
+#define HOLD_DUTY     50      // prad na postoju [% PWM]; mniej = chlodniejszy mostek, ale slabsze trzymanie
 #define HOLD_DELAY_MS 300     // po tylu ms od zatrzymania prad spada do HOLD
 
 const float STEPS_PER_DEG = MOTOR_STEPS * (HALF_STEP ? 2 : 1) * GEAR_RATIO / 360.0f;
@@ -263,7 +263,7 @@ void setup() {
   pinMode(PIN_IN3, OUTPUT); pinMode(PIN_IN4, OUTPUT);
   pinMode(PIN_ENA, OUTPUT); pinMode(PIN_ENB, OUTPUT);
   pinMode(PIN_REED, INPUT_PULLUP);
-  analogWriteFreq(20000);          // PWM poza pasmem slyszalnym (bez piszczenia silnika)
+  analogWriteFreq(1000);           // L298N jest za wolny na 20 kHz (przy czesciowym wypelnieniu prawie nie przewodzil)
   analogWriteRange(255);
   setEnabled(true);
   Serial.begin(115200);
