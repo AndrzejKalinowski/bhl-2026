@@ -153,10 +153,15 @@ hw = dict(tx=None, bridge=None)
 
 # Ustawienia zmieniane suwakami na stronie (POST /set?k=v). SPEC: (min, max, krok).
 S = dict(dop_gain=a.gain, power=a.power, pll=a.pll, mot_thr=8.0, dir_thr=6.0,
-         snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5)
+         snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5,
+         scan_min=-90, scan_max=90, scan_step=10, scan_settle=0.6, scan_dwell=1.0, scan_thr=6.0)
 SPEC = dict(dop_gain=(0, 50, 1), power=(0, 3, 1), pll=(1, 15, 0.5), mot_thr=(2, 20, 0.5), dir_thr=(1, 15, 0.5),
-            snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1))
+            snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1),
+            scan_min=(-180, 0, 5), scan_max=(0, 180, 5), scan_step=(2, 45, 1), scan_settle=(0.2, 2.0, 0.1),
+            scan_dwell=(0.3, 4.0, 0.1), scan_thr=(2, 20, 0.5))
 RESTART = dict(bridge=False, dsp=False)          # zmiana wzmocnienia / PLL / mocy w trybie Dopplera
+# Skan: obrotnica ustawia reflektor, DSP Dopplera zbiera energie ruchu tylko w fazie "pomiar"
+SCAN = dict(phase="bezczynny", angle=None, acc=None, hist={}, latest={}, sweep=0, t_status=0.0, err=None)
 
 
 def publish(msg):
@@ -222,7 +227,8 @@ def bridge_stop():
 
 
 # ---------------- tryb Dopplera ----------------
-def run_doppler(src, keep_going):
+def run_doppler(src, keep_going, on_block=None):
+    """on_block(ep, en, leak): tryb skanu - zamiast wysylac spektrogram, oddaje energie bloku."""
     state.update(src=src.name, fs=src.fs)
     dsp = RadarDSP(src.fs, pll_bw=S["pll"])
     w = np.hanning(WIN).astype(np.float32)
@@ -253,6 +259,9 @@ def run_doppler(src, keep_going):
         tail = buf[i:]
         if nblk <= warmup:
             continue
+        if on_block is not None:
+            on_block(ep, en, leak)
+            continue
         emax = [max(p, n) for p, n in zip(ep, en)]
         hist.extend(emax)
         floor = float(np.percentile(hist, 20)) if len(hist) > 20 else None
@@ -272,7 +281,7 @@ def run_doppler(src, keep_going):
             rec=rec.on, rec_s=round(time.time() - rec.t0, 1) if rec.on else 0))
 
 
-def doppler_session():
+def doppler_session(mode="doppler"):
     if RESTART["bridge"]:
         bridge_stop()                                    # nowe wzmocnienie = nowy mostek
     RESTART["bridge"] = RESTART["dsp"] = False
@@ -280,7 +289,7 @@ def doppler_session():
     bridge_start()
     src = None
     for _ in range(20):                                  # mostek startuje kilka sekund
-        if MODE["want"] != "doppler":
+        if MODE["want"] != mode:
             return
         try:
             src = LiveSource()
@@ -289,11 +298,110 @@ def doppler_session():
             time.sleep(0.5)
     if src is None:
         raise RuntimeError("mostek rtl_tcp nie odpowiada (log: /tmp/bridge.log)")
-    MODE["cur"] = "doppler"
+    MODE["cur"] = mode
+    stop = threading.Event()
+    rot_thread = None
+    if mode == "scan":
+        rot_thread = threading.Thread(target=scan_worker, args=(stop,), daemon=True)
+        rot_thread.start()
     try:
-        run_doppler(src, lambda: MODE["want"] == "doppler" and not RESTART["bridge"] and not RESTART["dsp"])
+        run_doppler(src, lambda: MODE["want"] == mode and not RESTART["bridge"] and not RESTART["dsp"],
+                    on_block=scan_block if mode == "scan" else None)
     finally:
+        stop.set()
         src.close()
+        if rot_thread is not None:
+            rot_thread.join(40)
+
+
+# ---------------- tryb skanu (obrotnica + Doppler) ----------------
+def scan_status(force=False):
+    now = time.time()
+    if force or now - SCAN["t_status"] > 0.3:
+        SCAN["t_status"] = now
+        publish(dict(type="scan_status", mode="scan", phase=SCAN["phase"], angle=SCAN["angle"], err=SCAN["err"]))
+
+
+def scan_block(ep, en, leak):
+    if SCAN["phase"] == "pomiar" and SCAN["acc"] is not None:
+        SCAN["acc"].append((ep, en, leak))
+    scan_status()
+
+
+def scan_record(ang, acc):
+    """Energia ruchu na kacie: srednia mocy z kolumn spektrogramu, osobno strona + i -."""
+    ep = np.concatenate([np.asarray(e) for e, _, _ in acc])
+    en = np.concatenate([np.asarray(n) for _, n, _ in acc])
+    Ep, En = 10 * np.log10(np.mean(10 ** (ep / 10))), 10 * np.log10(np.mean(10 ** (en / 10)))
+    E = max(Ep, En)
+    leak = 10 * np.log10(np.mean([lk for _, _, lk in acc]))
+    key = round(float(ang), 1)
+    h = SCAN["hist"].setdefault(key, deque(maxlen=10))
+    h.append(E)
+    # tlo kata: 20. percentyl historii tego kata (pusty kierunek), a na poczatku mediana wszystkich katow
+    others = [v["E"] for v in SCAN["latest"].values()] + [E]
+    base = float(np.percentile(h, 20)) if len(h) >= 4 else float(np.median(others))
+    ex = E - base
+    det = ex >= S["scan_thr"]
+    direction = ("zbliza" if Ep > En + S["dir_thr"] else "oddala" if En > Ep + S["dir_thr"] else "ruch") if det else "brak"
+    SCAN["latest"][key] = dict(a=key, E=round(E, 1), ex=round(ex, 1), dir=direction, sweep=SCAN["sweep"],
+                               leak=round(leak, 1), t=time.time())
+    publish(dict(type="scan", mode="scan", angle=key, sweep=SCAN["sweep"], step=S["scan_step"],
+                 lo=S["scan_min"], hi=S["scan_max"], thr=S["scan_thr"],
+                 map=sorted(SCAN["latest"].values(), key=lambda v: v["a"])))
+
+
+def scan_worker(stop):
+    from obrotnica import Rotator
+    SCAN["err"] = None
+    try:
+        rot = Rotator()
+    except Exception as e:
+        SCAN["err"] = f"obrotnica: {e}"
+        SCAN["phase"] = "brak obrotnicy"
+        scan_status(True)
+        return
+    try:
+        _, _, homed, _ = rot.pos()
+        if not homed:
+            SCAN["phase"] = "bazowanie"
+            scan_status(True)
+            try:
+                rot.home(timeout=120)
+            except Exception as e:
+                SCAN["err"] = f"bazowanie nieudane ({e}) - skanuje od biezacego zera"
+        direction = 1
+        while not stop.is_set():
+            angles = np.arange(S["scan_min"], S["scan_max"] + 1e-6, S["scan_step"])
+            for ang in (angles if direction > 0 else angles[::-1]):
+                if stop.is_set():
+                    break
+                SCAN.update(phase="ruch", angle=float(ang), acc=None)
+                scan_status(True)
+                rot.goto(float(ang), settle=False, timeout=60)
+                SCAN["phase"] = "ustalanie"                     # drgania reflektora i rozbieg PLL/MTI
+                scan_status(True)
+                if stop.wait(S["scan_settle"]):
+                    break
+                SCAN.update(acc=[], phase="pomiar")
+                scan_status(True)
+                if stop.wait(S["scan_dwell"]):
+                    break
+                acc, SCAN["acc"] = SCAN["acc"], None
+                if acc:
+                    scan_record(ang, acc)
+            direction = -direction
+            SCAN["sweep"] += 1
+    except Exception as e:
+        SCAN["err"] = f"obrotnica: {e}"
+        scan_status(True)
+    finally:
+        SCAN.update(phase="bezczynny", acc=None)
+        try:
+            rot.goto(0.0, timeout=60, settle=False)           # reflektor na wprost po wyjsciu ze skanu
+        except Exception:
+            pass
+        rot.close()
 
 
 # ---------------- tryb odleglosci ----------------
@@ -380,6 +488,8 @@ def worker():
         try:
             if MODE["want"] == "range":
                 range_session()
+            elif MODE["want"] == "scan":
+                doppler_session("scan")
             else:
                 doppler_session()
         except Exception as e:
@@ -450,13 +560,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json(dict(ok=bool(path), path=path))
         elif u.path == "/mode":
             m = qs.get("m", [""])[0]
-            if m not in ("doppler", "range") or (a.file and m == "range"):
+            if m not in ("doppler", "range", "scan") or (a.file and m != "doppler"):
                 return self._json(dict(ok=False, msg="nieznany / niedostepny tryb"), 400)
             if rec.on:
                 rec.stop(state["fs"])
             MODE["want"] = m
             publish(dict(type="mode", mode=m))
             self._json(dict(ok=True, mode=m))
+        elif u.path == "/scan/clear":
+            SCAN["hist"].clear(); SCAN["latest"].clear()     # nowe tlo katow od zera
+            publish(dict(type="scan", mode="scan", angle=None, sweep=SCAN["sweep"], step=S["scan_step"],
+                         lo=S["scan_min"], hi=S["scan_max"], thr=S["scan_thr"], map=[]))
+            self._json(dict(ok=True))
         elif u.path == "/range/variant":
             v = qs.get("v", [""])[0]
             if v not in ("static", "track"):

@@ -62,12 +62,20 @@
   .sl input[type=range] { grid-column:1 / -1; width:100%; accent-color:var(--pos); }
   .sl small { grid-column:1 / -1; color:var(--muted); font-size:12px; }
   .sl.busy b { color:var(--warn); }
+  #polar { height:min(560px, 70vw); min-height:320px; }
+  #sdet { display:flex; flex-direction:column; align-items:center; text-align:center; padding:10px;
+          border-radius:8px; background:#1d232b; color:var(--muted); }
+  #sdet b { font-size:28px; line-height:1.15; }
+  #sdet.zbliza { background:#123049; color:var(--pos); }
+  #sdet.oddala { background:#3a2610; color:var(--neg); }
+  #sdet.ruch { background:#2c2a12; color:var(--warn); }
+  #slist div { display:flex; justify-content:space-between; gap:8px; font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
 <header>
   <h1>Radar 2,4 GHz</h1>
-  <nav class="tabs"><button data-m="doppler" class="on">Doppler</button><button data-m="range">Odległość</button></nav>
+  <nav class="tabs"><button data-m="doppler" class="on">Doppler</button><button data-m="range">Odległość</button><button data-m="scan">Skan</button></nav>
   <span id="stats-doppler" style="display:contents">
   <span class="stat">źródło: <b id="s-src">—</b></span>
   <span class="stat">przeciek: <b id="s-leak">—</b> dBFS</span>
@@ -78,6 +86,11 @@
   <span class="stat">DSP: <b id="s-ms">—</b> ms/blok</span>
   <span class="stat" title="blok + pół okna spektrogramu + obliczenia (bez bufora mostka)">opóźnienie: <b id="s-lat">—</b> ms</span>
   <span class="stat" title="średni czas czekania na blok danych; ≈ długość bloku = dane na bieżąco, ≈ 0 = zaległości w buforze">czekanie na dane: <b id="s-wait">—</b> ms</span>
+  </span>
+  <span id="stats-scan" style="display:none">
+  <span class="stat">faza: <b id="sc-phase">—</b></span>
+  <span class="stat">reflektor: <b id="sc-angle">—</b></span>
+  <span class="stat">przejście: <b id="sc-sweep">—</b></span>
   </span>
   <span id="stats-range" style="display:none">
   <span class="stat">przemiatanie: <b id="r-sec">—</b> s</span>
@@ -124,6 +137,34 @@
   <div class="card">
     <h2>Ustawienia trybu odległości (działają od następnego przemiatania)</h2>
     <div class="sliders" id="set-range"></div>
+  </div>
+</main>
+<main id="view-scan" style="display:none">
+  <div class="row">
+    <div class="card grow">
+      <h2>Ruch wokół radaru: kąt reflektora i siła ruchu ponad tło tego kierunku (dB)</h2>
+      <canvas id="polar"></canvas>
+      <div class="legend"><span><i style="background:var(--pos)"></i>zbliża się</span>
+        <span><i style="background:var(--neg)"></i>oddala się</span>
+        <span><i style="background:var(--warn)"></i>ruch bez wyraźnego kierunku</span>
+        <span><i style="background:#3a4552"></i>poniżej progu</span>
+        <span><i style="background:#fff"></i>aktualne położenie reflektora</span></div>
+    </div>
+    <div class="card" style="flex:0 1 300px">
+      <h2>Najsilniejszy ruch</h2>
+      <div id="sdet"><b>—</b><small>czekam na pierwsze przejście</small></div>
+      <h2 style="margin-top:12px">Kierunki z ruchem</h2>
+      <div id="slist" class="hint">—</div>
+      <div class="controls" style="margin-top:12px">
+        <button id="sclear">Wyczyść mapę i tło</button>
+        <label><input id="sflip" type="checkbox"> odwróć oś kątów</label>
+      </div>
+      <p class="hint">Pomiar tylko na postoju: po każdym obrocie czekamy, aż reflektor przestanie drgać. Tło każdego kierunku uczy się z kilku przejść, więc stały ruch w jednym miejscu po chwili blednie.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Ustawienia skanu (od następnego kroku)</h2>
+    <div class="sliders" id="set-scan"></div>
   </div>
 </main>
 <main id="view-doppler">
@@ -322,6 +363,9 @@ function showMode(m) {
   $("view-range").style.display = m === "range" ? "" : "none";
   $("stats-doppler").style.display = m === "doppler" ? "contents" : "none";
   $("stats-range").style.display = m === "range" ? "contents" : "none";
+  $("view-scan").style.display = m === "scan" ? "" : "none";
+  $("stats-scan").style.display = m === "scan" ? "contents" : "none";
+  if (m === "scan") drawPolar();
   if (m === "doppler" && cfg) { queue.length = 0; setupWaterfall(); }
   if (m === "range") { setupRangeHist(); if (lastRange) drawRange(lastRange); }
 }
@@ -448,6 +492,77 @@ function onRange(m) {
   setVariant(m.variant);
 }
 
+// ================= skan: wykres biegunowy =================
+let scanMeta = null, scanMap = [], scanAngle = null, scanSweep = 0;
+const DIRCOL = { zbliza: "#4fb3ff", oddala: "#ff9f43", ruch: "#ffcc4d", brak: "#3a4552" };
+const DIRTXT = { zbliza: "ZBLIŻA SIĘ", oddala: "ODDALA SIĘ", ruch: "RUCH" };
+function flipK() { return $("sflip").checked ? -1 : 1; }
+function drawPolar() {
+  const c = $("polar"), d = sizeCanvas(c), ctx = c.getContext("2d"), W = c.width, H = c.height;
+  ctx.fillStyle = "#171b21"; ctx.fillRect(0, 0, W, H);
+  const lo = scanMeta ? scanMeta.lo : (settings.scan_min ?? -90), hi = scanMeta ? scanMeta.hi : (settings.scan_max ?? 90);
+  const step = scanMeta ? scanMeta.step : (settings.scan_step ?? 10), thr = scanMeta ? scanMeta.thr : (settings.scan_thr ?? 6);
+  const half = lo >= -90 && hi <= 90;                       // pólkole z radarem na dole
+  const pad = 34 * d, cx = W / 2, cy = half ? H - pad : H / 2;
+  const R = Math.max(10, half ? Math.min(W / 2 - pad, H - 2 * pad) : Math.min(W, H) / 2 - pad);
+  const vmax = Math.max(20, ...scanMap.map(v => v.ex + 3));
+  const th = a => (-90 + flipK() * a) * Math.PI / 180;      // 0° = do góry
+  const rr = ex => Math.max(0, Math.min(1, ex / vmax)) * R;
+  ctx.font = `${11 * d}px system-ui`; ctx.lineWidth = 1;
+  const a0 = half ? -90 : -180, a1 = half ? 90 : 180;
+  for (const ring of [10, 20, 30, 40].filter(v => v <= vmax)) {    // pierścienie dB
+    ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.beginPath();
+    if (half) ctx.arc(cx, cy, rr(ring), Math.PI, 2 * Math.PI); else ctx.arc(cx, cy, rr(ring), 0, 2 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "#8893a1"; ctx.textAlign = "left"; ctx.fillText(`${ring} dB`, cx + 4 * d, cy - rr(ring) - 3 * d);
+  }
+  ctx.setLineDash([4 * d, 4 * d]); ctx.strokeStyle = "rgba(255,204,77,.5)"; ctx.beginPath();   // próg
+  if (half) ctx.arc(cx, cy, rr(thr), Math.PI, 2 * Math.PI); else ctx.arc(cx, cy, rr(thr), 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+  for (let a = a0; a <= a1; a += 30) {                       // szprychy co 30°
+    const t = th(a); ctx.strokeStyle = "rgba(255,255,255,.08)";
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(t), cy + R * Math.sin(t)); ctx.stroke();
+    if (!half && a === 180) continue;
+    ctx.fillStyle = "#8893a1"; ctx.textAlign = "center";
+    ctx.fillText(`${a > 0 ? "+" : ""}${a}°`, cx + (R + 16 * d) * Math.cos(t), cy + (R + 16 * d) * Math.sin(t) + 4 * d);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.beginPath();   // zakres skanu
+  ctx.arc(cx, cy, R, Math.min(th(lo), th(hi)), Math.max(th(lo), th(hi))); ctx.stroke();
+  for (const v of scanMap) {                                 // kliny: długość = siła ponad tło
+    const old = v.sweep < scanSweep - 1, t0 = th(v.a - step / 2), t1 = th(v.a + step / 2);
+    ctx.globalAlpha = old ? 0.35 : 0.9; ctx.fillStyle = DIRCOL[v.dir] || DIRCOL.brak;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, Math.max(rr(v.ex), 3 * d), Math.min(t0, t1), Math.max(t0, t1)); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (scanAngle != null) {                                   // wiązka: aktualne położenie reflektora
+    const t = th(scanAngle); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * d;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(t), cy + R * Math.sin(t)); ctx.stroke();
+  }
+  ctx.fillStyle = "#d8dee6"; ctx.beginPath(); ctx.arc(cx, cy, 5 * d, 0, 7); ctx.fill();   // radar
+  ctx.textAlign = "center"; ctx.fillStyle = "#8893a1"; ctx.fillText("radar", cx, cy + 16 * d);
+}
+function onScan(m) {
+  scanMeta = m; scanMap = m.map || []; scanSweep = m.sweep; $("sc-sweep").textContent = m.sweep + 1;
+  const hits = scanMap.filter(v => v.dir !== "brak").sort((p, q) => q.ex - p.ex);
+  const box = $("sdet");
+  if (hits.length) {
+    const h = hits[0]; box.className = h.dir;
+    box.innerHTML = `<b>${DIRTXT[h.dir]}</b><small>kierunek ${h.a > 0 ? "+" : ""}${h.a}°, ${h.ex.toFixed(0)} dB ponad tło</small>`;
+  } else { box.className = ""; box.innerHTML = `<b>brak ruchu</b><small>${scanMap.length} kierunków zmierzonych</small>`; }
+  $("slist").innerHTML = hits.length ? hits.slice(0, 6).map(v =>
+    `<div><span style="color:${DIRCOL[v.dir]}">${v.a > 0 ? "+" : ""}${v.a}° ${DIRTXT[v.dir].toLowerCase()}</span><span>${v.ex.toFixed(1)} dB</span></div>`).join("") : "—";
+  if (viewMode === "scan") drawPolar();
+}
+const PHASES = { "ruch": "obrót", "ustalanie": "czekam na wygaszenie drgań", "pomiar": "pomiar",
+                 "bazowanie": "bazowanie obrotnicy (kontaktron)", "bezczynny": "—", "brak obrotnicy": "brak obrotnicy" };
+function onScanStatus(m) {
+  $("sc-phase").textContent = PHASES[m.phase] || m.phase;
+  $("sc-angle").textContent = m.angle == null ? "—" : `${m.angle > 0 ? "+" : ""}${m.angle.toFixed(0)}°`;
+  $("msg").textContent = m.err || "";
+  if (m.angle !== scanAngle) { scanAngle = m.angle; if (viewMode === "scan") drawPolar(); }
+}
+$("sclear").onclick = () => post("scan/clear");
+$("sflip").onchange = () => { try { localStorage.setItem("sflip", $("sflip").checked ? "1" : ""); } catch (e) {} drawPolar(); };
+try { $("sflip").checked = localStorage.getItem("sflip") === "1"; } catch (e) {}
+
 // ================= suwaki ustawień =================
 const PWR = ["−18 dBm", "−12 dBm", "−6 dBm", "0 dBm"];
 const SLIDERS = {
@@ -463,7 +578,15 @@ const SLIDERS = {
     ["power", "Moc nadajnika", v => PWR[v], "Wspólna z trybem Dopplera."],
     ["rmin", "Najbliższa odległość szukania", v => `${v.toFixed(1)} m`, "Bliżej leżą resztki przecieku i dryfu."],
     ["alpha", "Szybkość tła (śledzący)", v => `${Math.round(v * 100)} % / przemiatanie`, "Większa = nieruchomy cel szybciej znika z profilu."],
-    ["avg", "Zrzutów na krok", v => `${v}`, "Więcej = mniej szumu, dłuższe przemiatanie."]]};
+    ["avg", "Zrzutów na krok", v => `${v}`, "Więcej = mniej szumu, dłuższe przemiatanie."]],
+  scan: [
+    ["scan_min", "Początek zakresu", v => `${v}°`, "0° = na wprost."],
+    ["scan_max", "Koniec zakresu", v => `${v}°`, ""],
+    ["scan_step", "Krok", v => `${v}°`, "Mniejszy = dokładniej, ale wolniej (wiązka reflektora ma kilkadziesiąt stopni)."],
+    ["scan_settle", "Czekanie po obrocie", v => `${v.toFixed(1)} s`, "Na wygaszenie drgań reflektora i rozbieg filtrów."],
+    ["scan_dwell", "Pomiar na kierunek", v => `${v.toFixed(1)} s`, "Dłużej = pewniej, wolniejsze przejście."],
+    ["scan_thr", "Próg wykrycia ruchu", v => `${v} dB nad tłem`, "Tło liczone osobno dla każdego kierunku."],
+    ["dir_thr", "Próg kierunku", v => `${v} dB`, "Wspólny z trybem Dopplera."]]};
 let SPEC = {}, settings = {};
 function buildSliders(spec) {
   SPEC = spec;
@@ -510,6 +633,8 @@ function connect() {
       if (m.spec) { buildSliders(m.spec); updateSettings(m.settings); }
     }
     else if (m.type === "settings") updateSettings(m.settings);
+    else if (m.type === "scan") { if (viewMode !== "scan") showMode("scan"); onScan(m); }
+    else if (m.type === "scan_status") { if (viewMode !== "scan") showMode("scan"); onScanStatus(m); }
     else if (m.type === "mode") { showMode(m.mode); $("msg").textContent = ""; }
     else if (m.type === "data" && cfg) { if (viewMode !== "doppler") showMode("doppler"); onData(m); }
     else if (m.type === "range") { if (viewMode !== "range") showMode("range"); $("msg").textContent = ""; onRange(m); }
