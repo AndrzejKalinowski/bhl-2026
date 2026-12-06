@@ -154,11 +154,73 @@ hw = dict(tx=None, bridge=None)
 # Ustawienia zmieniane suwakami na stronie (POST /set?k=v). SPEC: (min, max, krok).
 S = dict(dop_gain=a.gain, power=a.power, pll=a.pll, mot_thr=8.0, dir_thr=6.0,
          snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5,
-         scan_min=-180, scan_max=180, scan_step=10, scan_settle=0.6, scan_dwell=1.0, scan_thr=6.0)
+         scan_min=-180, scan_max=180, scan_step=20, scan_settle=0.4, scan_dwell=0.6, scan_thr=6.0,
+         rot_inv=1, aim=0, det_avg=0.5, det_hold=0.8)
 SPEC = dict(dop_gain=(0, 50, 1), power=(0, 3, 1), pll=(1, 15, 0.5), mot_thr=(2, 20, 0.5), dir_thr=(1, 15, 0.5),
             snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1),
             scan_min=(-180, 0, 5), scan_max=(0, 180, 5), scan_step=(2, 45, 1), scan_settle=(0.2, 2.0, 0.1),
-            scan_dwell=(0.3, 4.0, 0.1), scan_thr=(2, 20, 0.5))
+            scan_dwell=(0.3, 4.0, 0.1), scan_thr=(2, 20, 0.5),
+            rot_inv=(0, 1, 1), aim=(-180, 180, 5), det_avg=(0.1, 2.0, 0.1), det_hold=(0, 3.0, 0.1))
+# Obrotnica: jedno polaczenie wspolne dla skanu i ustawiania kierunku (suwak "aim")
+ROT = dict(r=None, lock=threading.RLock(), busy=False)
+
+
+def rot_get():
+    from obrotnica import Rotator
+    if ROT["r"] is None:
+        r = Rotator()
+        for c in ("SPEED 120", "ACCEL 360", "LIMIT -1000000 1000000"):   # szybko, obrot w kolko
+            r.cmd(c)
+        ROT["r"] = r
+    return ROT["r"]
+
+
+def rot_sign():
+    return -1.0 if S["rot_inv"] else 1.0              # kierunek obrotu odwracany programowo
+
+
+def rot_call(fn):
+    with ROT["lock"]:
+        try:
+            return fn(rot_get())
+        except Exception:
+            if ROT["r"] is not None:
+                try:
+                    ROT["r"].close()
+                except Exception:
+                    pass
+            ROT["r"] = None
+            raise
+
+
+def rot_pos():
+    a, mv, homed, reed = rot_call(lambda r: r.pos())
+    return rot_sign() * a, mv, homed, reed
+
+
+def rot_goto(deg, **kw):
+    return rot_sign() * rot_call(lambda r: r.goto(rot_sign() * deg, **kw))
+
+
+def rot_aim(wait=False):
+    """Reflektor na kat S["aim"] (najkrotsza droga). W tle, zeby nie blokowac strony."""
+    def job():
+        ROT["busy"] = True
+        try:
+            if not rot_pos()[2]:
+                rot_call(lambda r: r.home(timeout=120))
+            cur = rot_pos()[0]
+            rot_goto(S["aim"] + 360.0 * round((cur - S["aim"]) / 360.0), timeout=60)
+        except FileNotFoundError:
+            pass                                          # obrotnica niepodlaczona - nic nie robimy
+        except Exception as e:
+            publish(dict(type="error", msg=f"obrotnica: {e}"))
+        finally:
+            ROT["busy"] = False
+    if wait:
+        job()
+    else:
+        threading.Thread(target=job, daemon=True).start()
 RESTART = dict(bridge=False, dsp=False)          # zmiana wzmocnienia / PLL / mocy w trybie Dopplera
 # Skan: obrotnica ustawia reflektor, DSP Dopplera zbiera energie ruchu tylko w fazie "pomiar"
 SCAN = dict(phase="bezczynny", angle=None, acc=None, hist={}, latest={}, sweep=0, t_status=0.0, err=None)
@@ -236,6 +298,7 @@ def run_doppler(src, keep_going, on_block=None):
     tail = np.zeros(0, np.complex64)
     hist = deque(maxlen=int(30 / (HOP / FD)))        # 30 s historii energii -> poziom tla
     nblk, warmup = 0, int(round(2.0 / a.block))      # 2 s rozbiegu filtrow i PLL
+    sm = dict(p=None, n=None, state="brak", pend=None, since=0.0)   # stabilizacja wykrycia
     wait_avg = None
     while keep_going():
         t_w = time.perf_counter()
@@ -265,11 +328,26 @@ def run_doppler(src, keep_going, on_block=None):
         emax = [max(p, n) for p, n in zip(ep, en)]
         hist.extend(emax)
         floor = float(np.percentile(hist, 20)) if len(hist) > 20 else None
-        det = "brak"
-        if floor is not None and emax:
-            p, n = np.mean(ep), np.mean(en)
+        # Wykrycie stabilizowane: energia + / - usredniona wykladniczo (det_avg), a zmiana stanu
+        # dopiero gdy nowy stan trwa (wejscie w ruch: 0,3*det_hold, wyjscie / zmiana: det_hold).
+        al = min(1.0, (HOP / FD) / max(0.05, S["det_avg"]))
+        for p_db, n_db in zip(ep, en):
+            lp, ln = 10 ** (p_db / 10), 10 ** (n_db / 10)
+            sm["p"] = lp if sm["p"] is None else (1 - al) * sm["p"] + al * lp
+            sm["n"] = ln if sm["n"] is None else (1 - al) * sm["n"] + al * ln
+        cand = "brak"
+        if floor is not None and sm["p"] is not None:
+            p, n = 10 * np.log10(sm["p"]), 10 * np.log10(sm["n"])
             if max(p, n) > floor + S["mot_thr"]:
-                det = "zbliza" if p > n + S["dir_thr"] else "oddala" if n > p + S["dir_thr"] else "ruch"
+                cand = "zbliza" if p > n + S["dir_thr"] else "oddala" if n > p + S["dir_thr"] else "ruch"
+        now = time.time()
+        if cand == sm["state"]:
+            sm["pend"] = None
+        elif sm["pend"] != cand:
+            sm["pend"], sm["since"] = cand, now
+        elif now - sm["since"] >= (S["det_hold"] * 0.3 if sm["state"] == "brak" else S["det_hold"]):
+            sm["state"], sm["pend"] = cand, None
+        det = sm["state"]
         am = 20 * np.log10(np.abs(z[::5]) + 1e-9)      # 100 S/s
         publish(dict(
             type="data", mode="doppler", cols=cols, ep=ep, en=en, am=np.round(am, 2).tolist(),
@@ -301,6 +379,8 @@ def doppler_session(mode="doppler"):
     MODE["cur"] = mode
     stop = threading.Event()
     rot_thread = None
+    if mode != "scan":
+        rot_aim()                                        # reflektor na kierunek z suwaka
     if mode == "scan":
         rot_thread = threading.Thread(target=scan_worker, args=(stop,), daemon=True)
         rot_thread.start()
@@ -352,30 +432,23 @@ def scan_record(ang, acc):
 
 
 def scan_worker(stop):
-    from obrotnica import Rotator
     SCAN["err"] = None
     try:
-        rot = Rotator()
+        homed = rot_pos()[2]
     except Exception as e:
-        SCAN["err"] = f"obrotnica: {e}"
-        SCAN["phase"] = "brak obrotnicy"
+        SCAN.update(err=f"obrotnica: {e}", phase="brak obrotnicy")
         scan_status(True)
         return
     try:
-        _, _, homed, _ = rot.pos()
         if not homed:
             SCAN["phase"] = "bazowanie"
             scan_status(True)
             try:
-                rot.home(timeout=120)
+                rot_call(lambda r: r.home(timeout=120))
             except Exception as e:
                 SCAN["err"] = f"bazowanie nieudane ({e}) - skanuje od biezacego zera"
-        try:
-            rot.cmd("LIMIT -1000000 1000000")                   # pelny zakres: reflektor kreci sie w kolko
-        except Exception:
-            pass
         direction = 1
-        cum = rot.pos()[0]                                      # kat ciagly (bez zawijania) dla firmware
+        cum = rot_pos()[0]                                      # kat ciagly (bez zawijania)
         while not stop.is_set():
             full = S["scan_max"] - S["scan_min"] >= 359.9
             if full:                                            # obrot w kolko, krok dzielacy 360 st.
@@ -392,7 +465,7 @@ def scan_worker(stop):
                 ang = (tgt + 180.0) % 360.0 - 180.0             # kat wyswietlany: -180..180
                 SCAN.update(phase="ruch", angle=float(ang), acc=None)
                 scan_status(True)
-                rot.goto(float(tgt), settle=False, timeout=60)
+                rot_goto(float(tgt), settle=False, timeout=60)
                 cum = float(tgt)
                 SCAN["phase"] = "ustalanie"                     # drgania reflektora i rozbieg PLL/MTI
                 scan_status(True)
@@ -413,17 +486,16 @@ def scan_worker(stop):
         scan_status(True)
     finally:
         SCAN.update(phase="bezczynny", acc=None)
-        try:                                                  # na wprost: najblizszy pelny obrot, bez odkrecania
-            rot.goto(round(rot.pos()[0] / 360.0) * 360.0, timeout=60, settle=False)
+        try:
+            rot_aim(wait=True)                                  # po skanie: kierunek z suwaka
         except Exception:
             pass
-        rot.close()
-
 
 # ---------------- tryb odleglosci ----------------
 def range_session():
     from range_sfcw import EspSdr, Sweeper, range_profile, load_cal
     bridge_stop()
+    rot_aim(wait=True)                                   # tlo zalezy od ustawienia reflektora: najpierw kierunek
     sdr = EspSdr()
     try:
         sw = Sweeper(sdr, tx_get(), power=int(S["power"]))
@@ -431,7 +503,8 @@ def range_session():
         if RANGE["bg"] is None and os.path.exists(BG_FILE):          # tlo zapisane przed restartem
             try:
                 f = np.load(BG_FILE)                     # starsze pliki mialy gain=None -> pomijane
-                if list(f["chans"]) == sw.chans.tolist() and f["gain"].dtype.kind in "iuf":
+                same_aim = "aim" in f and float(f["aim"]) == S["aim"] and int(f["rot_inv"]) == S["rot_inv"]
+                if list(f["chans"]) == sw.chans.tolist() and f["gain"].dtype.kind in "iuf" and same_aim:
                     RANGE["bg"], RANGE["bg_gain"] = f["bg"], int(f["gain"])
             except Exception:
                 pass
@@ -465,7 +538,8 @@ def range_session():
                 if len(RANGE["bg_acc"]) >= 2:
                     RANGE["bg"] = 10 * np.log10(np.nanmean(RANGE.pop("bg_acc"), axis=0))
                     RANGE["bg_gain"], RANGE["want_bg"] = RANGE["gain"], False
-                    np.savez(BG_FILE, bg=RANGE["bg"], gain=RANGE["gain"], chans=r["chans"])   # przetrwa restart
+                    np.savez(BG_FILE, bg=RANGE["bg"], gain=RANGE["gain"], chans=r["chans"],   # przetrwa restart
+                             aim=S["aim"], rot_inv=S["rot_inv"])
                 else:
                     publish(dict(type="range_progress", mode="range", msg="zapisuje tlo: 1/2 przemiatan"))
             elif RANGE["variant"] == "track" and RANGE["bg"] is None:
@@ -626,6 +700,11 @@ class Handler(BaseHTTPRequestHandler):
                 RESTART["bridge"] = True                 # mostek z nowym wzmocnieniem (~3 s przerwy)
             if ("pll" in changed or "power" in changed) and MODE["want"] == "doppler":
                 RESTART["dsp"] = True                    # nowy DSP / nowa moc nadajnika (~2 s rozbiegu)
+            if ("aim" in changed or "rot_inv" in changed) and MODE["want"] != "scan":
+                rot_aim()
+                if MODE["want"] == "range" and RANGE["bg"] is not None:
+                    RANGE["bg"], RANGE["bg_gain"] = None, None     # tlo bylo dla innego kierunku
+                    publish(dict(type="range_progress", mode="range", msg="zmiana kierunku: zapisz tlo od nowa"))
             publish(dict(type="settings", settings=S))
             self._json(dict(ok=True, settings=S))
         elif u.path == "/range/cal":

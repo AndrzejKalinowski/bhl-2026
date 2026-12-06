@@ -157,7 +157,6 @@
       <div id="slist" class="hint">—</div>
       <div class="controls" style="margin-top:12px">
         <button id="sclear">Wyczyść mapę i tło</button>
-        <label><input id="sflip" type="checkbox"> odwróć oś kątów</label>
       </div>
       <p class="hint">Pomiar tylko na postoju: po każdym obrocie czekamy, aż reflektor przestanie drgać. Tło każdego kierunku uczy się z kilku przejść, więc stały ruch w jednym miejscu po chwili blednie.</p>
     </div>
@@ -496,7 +495,7 @@ function onRange(m) {
 let scanMeta = null, scanMap = [], scanAngle = null, scanSweep = 0;
 const DIRCOL = { zbliza: "#4fb3ff", oddala: "#ff9f43", ruch: "#ffcc4d", brak: "#3a4552" };
 const DIRTXT = { zbliza: "ZBLIŻA SIĘ", oddala: "ODDALA SIĘ", ruch: "RUCH" };
-function flipK() { return $("sflip").checked ? -1 : 1; }
+function flipK() { return 1; }                             // kierunek odwracany na Pi (rot_inv)
 function drawPolar() {
   const c = $("polar"), d = sizeCanvas(c), ctx = c.getContext("2d"), W = c.width, H = c.height;
   ctx.fillStyle = "#171b21"; ctx.fillRect(0, 0, W, H);
@@ -560,8 +559,6 @@ function onScanStatus(m) {
   if (m.angle !== scanAngle) { scanAngle = m.angle; if (viewMode === "scan") drawPolar(); }
 }
 $("sclear").onclick = () => post("scan/clear");
-$("sflip").onchange = () => { try { localStorage.setItem("sflip", $("sflip").checked ? "1" : ""); } catch (e) {} drawPolar(); };
-try { $("sflip").checked = localStorage.getItem("sflip") === "1"; } catch (e) {}
 
 // ================= suwaki ustawień =================
 const PWR = ["−18 dBm", "−12 dBm", "−6 dBm", "0 dBm"];
@@ -571,14 +568,18 @@ const SLIDERS = {
     ["power", "Moc nadajnika", v => PWR[v], "Więcej mocy nie zwiększa zasięgu (szum rośnie razem z przeciekiem), za to grozi przesterowaniem."],
     ["pll", "Pasmo PLL", v => `${v} Hz`, "Węższe = słabszy duch (lustro), szersze = mniej resztki przecieku przy 0 Hz."],
     ["mot_thr", "Próg wykrycia ruchu", v => `${v} dB nad tłem`, "Niżej = czulej, ale więcej fałszywych alarmów."],
-    ["dir_thr", "Próg kierunku", v => `${v} dB`, "O ile jedna strona widma musi przeważać, żeby pokazać ZBLIŻA / ODDALA."]],
+    ["dir_thr", "Próg kierunku", v => `${v} dB`, "O ile jedna strona widma musi przeważać, żeby pokazać ZBLIŻA / ODDALA."],
+    ["det_avg", "Uśrednianie wykrycia", v => `${v.toFixed(1)} s`, "Dłużej = spokojniejszy wskaźnik, ale reaguje później."],
+    ["det_hold", "Podtrzymanie stanu", v => `${v.toFixed(1)} s`, "Ile nowy stan musi trwać, zanim wskaźnik się zmieni (wejście w ruch 3× szybciej)."],
+    ["aim", "Kierunek reflektora", v => `${v > 0 ? "+" : ""}${v}°`, "Gdzie patrzy radar. 0° = kontaktron. Wspólny z trybem odległości."]],
   range: [
     ["snr", "Próg wykrycia celu", v => `${v} dB`, "Pik musi wystawać tyle ponad medianę profilu."],
     ["rng_gain", "Wzmocnienie przemiatania", v => v < 0 ? "auto" : `indeks ${v}`, "−1 = automatycznie. Zmiana kasuje tło."],
     ["power", "Moc nadajnika", v => PWR[v], "Wspólna z trybem Dopplera."],
     ["rmin", "Najbliższa odległość szukania", v => `${v.toFixed(1)} m`, "Bliżej leżą resztki przecieku i dryfu."],
     ["alpha", "Szybkość tła (śledzący)", v => `${Math.round(v * 100)} % / przemiatanie`, "Większa = nieruchomy cel szybciej znika z profilu."],
-    ["avg", "Zrzutów na krok", v => `${v}`, "Więcej = mniej szumu, dłuższe przemiatanie."]],
+    ["avg", "Zrzutów na krok", v => `${v}`, "Więcej = mniej szumu, dłuższe przemiatanie."],
+    ["aim", "Kierunek reflektora", v => `${v > 0 ? "+" : ""}${v}°`, "Zmiana kasuje tło: po obrocie zapisz tło od nowa."]],
   scan: [
     ["scan_min", "Początek zakresu", v => `${v}°`, "0° = na wprost."],
     ["scan_max", "Koniec zakresu", v => `${v}°`, ""],
@@ -586,7 +587,8 @@ const SLIDERS = {
     ["scan_settle", "Czekanie po obrocie", v => `${v.toFixed(1)} s`, "Na wygaszenie drgań reflektora i rozbieg filtrów."],
     ["scan_dwell", "Pomiar na kierunek", v => `${v.toFixed(1)} s`, "Dłużej = pewniej, wolniejsze przejście."],
     ["scan_thr", "Próg wykrycia ruchu", v => `${v} dB nad tłem`, "Tło liczone osobno dla każdego kierunku."],
-    ["dir_thr", "Próg kierunku", v => `${v} dB`, "Wspólny z trybem Dopplera."]]};
+    ["dir_thr", "Próg kierunku", v => `${v} dB`, "Wspólny z trybem Dopplera."],
+    ["rot_inv", "Kierunek obrotu", v => v ? "odwrócony" : "normalny", "Gdy dodatnie kąty wychodzą po złej stronie."]]};
 let SPEC = {}, settings = {};
 function buildSliders(spec) {
   SPEC = spec;
