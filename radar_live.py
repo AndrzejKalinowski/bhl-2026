@@ -154,7 +154,7 @@ hw = dict(tx=None, bridge=None)
 # Ustawienia zmieniane suwakami na stronie (POST /set?k=v). SPEC: (min, max, krok).
 S = dict(dop_gain=a.gain, power=a.power, pll=a.pll, mot_thr=8.0, dir_thr=6.0,
          snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5,
-         scan_min=-90, scan_max=90, scan_step=10, scan_settle=0.6, scan_dwell=1.0, scan_thr=6.0)
+         scan_min=-180, scan_max=180, scan_step=10, scan_settle=0.6, scan_dwell=1.0, scan_thr=6.0)
 SPEC = dict(dop_gain=(0, 50, 1), power=(0, 3, 1), pll=(1, 15, 0.5), mot_thr=(2, 20, 0.5), dir_thr=(1, 15, 0.5),
             snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1),
             scan_min=(-180, 0, 5), scan_max=(0, 180, 5), scan_step=(2, 45, 1), scan_settle=(0.2, 2.0, 0.1),
@@ -370,15 +370,30 @@ def scan_worker(stop):
                 rot.home(timeout=120)
             except Exception as e:
                 SCAN["err"] = f"bazowanie nieudane ({e}) - skanuje od biezacego zera"
+        try:
+            rot.cmd("LIMIT -1000000 1000000")                   # pelny zakres: reflektor kreci sie w kolko
+        except Exception:
+            pass
         direction = 1
+        cum = rot.pos()[0]                                      # kat ciagly (bez zawijania) dla firmware
         while not stop.is_set():
-            angles = np.arange(S["scan_min"], S["scan_max"] + 1e-6, S["scan_step"])
-            for ang in (angles if direction > 0 else angles[::-1]):
+            full = S["scan_max"] - S["scan_min"] >= 359.9
+            if full:                                            # obrot w kolko, krok dzielacy 360 st.
+                step = 360.0 / max(1, round(360.0 / S["scan_step"]))
+                start = np.ceil(cum / step - 1e-6) * step
+                targets = [start + i * step for i in range(int(round(360 / step)))]
+            else:                                               # wahadlo tam i z powrotem
+                angles = np.arange(S["scan_min"], S["scan_max"] + 1e-6, S["scan_step"])
+                turn = round(cum / 360.0) * 360.0               # zostajemy przy biezacym obrocie
+                targets = list(turn + (angles if direction > 0 else angles[::-1]))
+            for tgt in targets:
                 if stop.is_set():
                     break
+                ang = (tgt + 180.0) % 360.0 - 180.0             # kat wyswietlany: -180..180
                 SCAN.update(phase="ruch", angle=float(ang), acc=None)
                 scan_status(True)
-                rot.goto(float(ang), settle=False, timeout=60)
+                rot.goto(float(tgt), settle=False, timeout=60)
+                cum = float(tgt)
                 SCAN["phase"] = "ustalanie"                     # drgania reflektora i rozbieg PLL/MTI
                 scan_status(True)
                 if stop.wait(S["scan_settle"]):
@@ -390,15 +405,16 @@ def scan_worker(stop):
                 acc, SCAN["acc"] = SCAN["acc"], None
                 if acc:
                     scan_record(ang, acc)
-            direction = -direction
+            if not full:
+                direction = -direction
             SCAN["sweep"] += 1
     except Exception as e:
         SCAN["err"] = f"obrotnica: {e}"
         scan_status(True)
     finally:
         SCAN.update(phase="bezczynny", acc=None)
-        try:
-            rot.goto(0.0, timeout=60, settle=False)           # reflektor na wprost po wyjsciu ze skanu
+        try:                                                  # na wprost: najblizszy pelny obrot, bez odkrecania
+            rot.goto(round(rot.pos()[0] / 360.0) * 360.0, timeout=60, settle=False)
         except Exception:
             pass
         rot.close()
