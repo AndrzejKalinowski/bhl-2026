@@ -172,7 +172,7 @@ def rot_get():
     from obrotnica import Rotator
     if ROT["r"] is None:
         r = Rotator()
-        for c in ("SPEED 120", "ACCEL 360", "LIMIT -1000000 1000000"):   # szybko, obrot w kolko
+        for c in ("SPEED 120", "ACCEL 360", "LIMIT -1000000 1000000", "HOLD 0"):   # szybko, w kolko, bez pradu na postoju
             r.cmd(c)
         ROT["r"] = r
     return ROT["r"]

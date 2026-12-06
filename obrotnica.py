@@ -37,6 +37,7 @@ class Rotator:
         self.s.reset_input_buffer()
         self.buf = b""
         self.cmd("PING")
+        self.cmd("HOLD 0")        # zasilanie z baterii: cewki bez pradu na postoju (prad tylko w ruchu)
 
     def _lines(self, timeout):
         end = time.time() + timeout
