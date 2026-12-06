@@ -245,10 +245,10 @@ def run_doppler(src, keep_going):
         cols, ep, en = [], [], []
         i = 0
         while i + WIN <= len(buf):
-            S = np.abs(np.fft.fftshift(np.fft.fft(buf[i:i + WIN] * w, NFFT))) ** 2 / wnorm / leak
-            cols.append(np.round(10 * np.log10(S[sel] + 1e-30), 1).tolist())
-            ep.append(round(10 * np.log10(S[pos].sum() + 1e-30), 1))
-            en.append(round(10 * np.log10(S[neg].sum() + 1e-30), 1))
+            Sp = np.abs(np.fft.fftshift(np.fft.fft(buf[i:i + WIN] * w, NFFT))) ** 2 / wnorm / leak
+            cols.append(np.round(10 * np.log10(Sp[sel] + 1e-30), 1).tolist())
+            ep.append(round(10 * np.log10(Sp[pos].sum() + 1e-30), 1))
+            en.append(round(10 * np.log10(Sp[neg].sum() + 1e-30), 1))
             i += HOP
         tail = buf[i:]
         if nblk <= warmup:
