@@ -34,6 +34,7 @@ FD = 500.0                   # probkowanie po decymacji [S/s]
 HOP = 25                     # krok spektrogramu: 50 ms
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRIDGE = os.path.expanduser("~/.local/bin/esp-sdr-bridge")
+BG_FILE = os.path.join(HERE, "range_bg.npz")      # tlo trybu odleglosci (lokalne, nie w repo)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--file", default="", help="odtwarzanie nagrania .npy zamiast mostka")
@@ -150,6 +151,13 @@ RANGE = dict(variant="static", bg=None, bg_gain=None, last=None, gain=a.range_ga
              want_bg=False, peaks=deque(maxlen=20))
 hw = dict(tx=None, bridge=None)
 
+# Ustawienia zmieniane suwakami na stronie (POST /set?k=v). SPEC: (min, max, krok).
+S = dict(dop_gain=a.gain, power=a.power, pll=a.pll, mot_thr=8.0, dir_thr=6.0,
+         snr=a.snr, rng_gain=-1 if a.range_gain is None else a.range_gain, rmin=1.0, alpha=0.25, avg=5)
+SPEC = dict(dop_gain=(0, 50, 1), power=(0, 3, 1), pll=(1, 15, 0.5), mot_thr=(2, 20, 0.5), dir_thr=(1, 15, 0.5),
+            snr=(3, 30, 0.5), rng_gain=(-1, 60, 1), rmin=(0.3, 6, 0.1), alpha=(0.05, 0.8, 0.05), avg=(1, 9, 1))
+RESTART = dict(bridge=False, dsp=False)          # zmiana wzmocnienia / PLL / mocy w trybie Dopplera
+
 
 def publish(msg):
     data = json.dumps(msg, separators=(",", ":"))
@@ -197,7 +205,7 @@ def bridge_start():
     subprocess.run(["pkill", "-f", "esp-sdr-bridge --port"], check=False)
     time.sleep(0.5)
     hw["bridge"] = subprocess.Popen(
-        [BRIDGE, "--port", RX_PORT, "--rtltcp", f"{a.host}:{a.port}", "--spyserver", "", "--gain", str(a.gain)],
+        [BRIDGE, "--port", RX_PORT, "--rtltcp", f"{a.host}:{a.port}", "--spyserver", "", "--gain", str(int(S["dop_gain"]))],
         stdout=open("/tmp/bridge.log", "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
 
 
@@ -216,7 +224,7 @@ def bridge_stop():
 # ---------------- tryb Dopplera ----------------
 def run_doppler(src, keep_going):
     state.update(src=src.name, fs=src.fs)
-    dsp = RadarDSP(src.fs, pll_bw=a.pll)
+    dsp = RadarDSP(src.fs, pll_bw=S["pll"])
     w = np.hanning(WIN).astype(np.float32)
     wnorm = float(w.sum()) ** 2
     tail = np.zeros(0, np.complex64)
@@ -251,8 +259,8 @@ def run_doppler(src, keep_going):
         det = "brak"
         if floor is not None and emax:
             p, n = np.mean(ep), np.mean(en)
-            if max(p, n) > floor + 8:
-                det = "zbliza" if p > n + 6 else "oddala" if n > p + 6 else "ruch"
+            if max(p, n) > floor + S["mot_thr"]:
+                det = "zbliza" if p > n + S["dir_thr"] else "oddala" if n > p + S["dir_thr"] else "ruch"
         am = 20 * np.log10(np.abs(z[::5]) + 1e-9)      # 100 S/s
         publish(dict(
             type="data", mode="doppler", cols=cols, ep=ep, en=en, am=np.round(am, 2).tolist(),
@@ -265,7 +273,10 @@ def run_doppler(src, keep_going):
 
 
 def doppler_session():
-    tx_cmd(f"CW {TX_CH} {a.power}")
+    if RESTART["bridge"]:
+        bridge_stop()                                    # nowe wzmocnienie = nowy mostek
+    RESTART["bridge"] = RESTART["dsp"] = False
+    tx_cmd(f"CW {TX_CH} {int(S['power'])}")
     bridge_start()
     src = None
     for _ in range(20):                                  # mostek startuje kilka sekund
@@ -280,7 +291,7 @@ def doppler_session():
         raise RuntimeError("mostek rtl_tcp nie odpowiada (log: /tmp/bridge.log)")
     MODE["cur"] = "doppler"
     try:
-        run_doppler(src, lambda: MODE["want"] == "doppler")
+        run_doppler(src, lambda: MODE["want"] == "doppler" and not RESTART["bridge"] and not RESTART["dsp"])
     finally:
         src.close()
 
@@ -291,21 +302,31 @@ def range_session():
     bridge_stop()
     sdr = EspSdr()
     try:
-        sw = Sweeper(sdr, tx_get(), power=a.power)
+        sw = Sweeper(sdr, tx_get(), power=int(S["power"]))
         RANGE["offset"] = load_cal()
+        if RANGE["bg"] is None and os.path.exists(BG_FILE):          # tlo zapisane przed restartem
+            try:
+                f = np.load(BG_FILE)
+                if list(f["chans"]) == sw.chans.tolist():
+                    RANGE["bg"], RANGE["bg_gain"] = f["bg"], int(f["gain"])
+            except Exception:
+                pass
         if RANGE.pop("regain", False):
-            RANGE["gain"] = None
-        if RANGE["gain"] is None:
+            RANGE["auto"] = None
+        if RANGE.get("auto") is None:                    # auto-dobor zawsze (daje tez polozenie tonu)
             publish(dict(type="range_progress", mode="range", msg="dobieram wzmocnienie..."))
-            g, lvl = sw.auto_gain()
-            RANGE["gain"] = g
-        sw.setup(RANGE["gain"])
-        if RANGE["bg_gain"] != RANGE["gain"]:            # tlo z innym wzmocnieniem jest bezuzyteczne
-            RANGE["bg"], RANGE["bg_gain"] = None, None
-        tx_cmd(f"CW {int(sw.chans[0])} {a.power}")
+            RANGE["auto"], _ = sw.auto_gain()
         MODE["cur"] = "range"
         state.update(src="przemiatanie 2401-2483 MHz")
         while MODE["want"] == "range" and not RANGE.get("regain"):
+            g = int(S["rng_gain"]) if S["rng_gain"] >= 0 else RANGE["auto"]
+            if sw.gain != g:
+                sw.setup(g)
+                RANGE["gain"] = g
+            if RANGE["bg"] is not None and RANGE["bg_gain"] != g:   # tlo z innym wzmocnieniem jest bezuzyteczne
+                RANGE["bg"], RANGE["bg_gain"] = None, None
+                publish(dict(type="range_progress", mode="range", msg="zmiana wzmocnienia: zapisz tlo od nowa"))
+            sw.power, sw.avg = int(S["power"]), int(S["avg"])
             r = sw.sweep(progress=lambda i, n: publish(dict(type="range_progress", mode="range", i=i, n=n)),
                          abort=lambda: MODE["want"] != "range" or RANGE.get("regain", False))
             if r is None:
@@ -317,6 +338,7 @@ def range_session():
                 if len(RANGE["bg_acc"]) >= 2:
                     RANGE["bg"] = 10 * np.log10(np.nanmean(RANGE.pop("bg_acc"), axis=0))
                     RANGE["bg_gain"], RANGE["want_bg"] = RANGE["gain"], False
+                    np.savez(BG_FILE, bg=RANGE["bg"], gain=RANGE["gain"], chans=r["chans"])   # przetrwa restart
                 else:
                     publish(dict(type="range_progress", mode="range", msg="zapisuje tlo: 1/2 przemiatan"))
             elif RANGE["variant"] == "track" and RANGE["bg"] is None:
@@ -324,10 +346,10 @@ def range_session():
             msg = dict(type="range", mode="range", chans=r["chans"], p_db=nn(p), bad=r["bad"],
                        seconds=round(r["seconds"], 2), clip=round(100 * r["clip"], 3), gain=RANGE["gain"],
                        variant=RANGE["variant"], offset=round(RANGE["offset"], 3), has_bg=RANGE["bg"] is not None,
-                       snr_thr=a.snr)
+                       snr_thr=S["snr"], rmin=S["rmin"])
             if RANGE["bg"] is not None:
-                R, prof, rpk, snr = range_profile(p, RANGE["bg"], r["chans"], offset=RANGE["offset"])
-                det = snr >= a.snr
+                R, prof, rpk, snr = range_profile(p, RANGE["bg"], r["chans"], offset=RANGE["offset"], rmin=S["rmin"])
+                det = snr >= S["snr"]
                 if det:
                     RANGE["peaks"].append((time.time(), rpk))
                 msg.update(bg_db=nn(RANGE["bg"]), r0=round(float(R[0]), 3),
@@ -336,7 +358,8 @@ def range_session():
                            raw_peak=round(rpk - RANGE["offset"], 3))
                 if RANGE["variant"] == "track":          # tlo powoli dochodzi do sceny
                     bg = RANGE["bg"]
-                    mix = 10 * np.log10(0.75 * 10 ** (bg / 10) + 0.25 * 10 ** (p / 10))
+                    al = S["alpha"]
+                    mix = 10 * np.log10((1 - al) * 10 ** (bg / 10) + al * 10 ** (p / 10))
                     RANGE["bg"] = np.where(np.isnan(p), bg, np.where(np.isnan(bg), p, mix))
             publish(msg)
     finally:
@@ -395,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
             with subs_lock:
                 subs.append(q)
             try:
-                cfg = dict(CONFIG, mode=MODE["want"], variant=RANGE["variant"])
+                cfg = dict(CONFIG, mode=MODE["want"], variant=RANGE["variant"], settings=S, spec=SPEC)
                 self.wfile.write(f"data: {json.dumps(cfg)}\n\n".encode())
                 self.wfile.flush()
                 while True:
@@ -448,7 +471,29 @@ class Handler(BaseHTTPRequestHandler):
             self._json(dict(ok=True))
         elif u.path == "/range/gain":
             RANGE["regain"] = True                       # ponowny dobor wzmocnienia (i tla)
+            S["rng_gain"] = -1
+            publish(dict(type="settings", settings=S))
             self._json(dict(ok=True))
+        elif u.path == "/set":
+            changed = {}
+            for k, vals in qs.items():
+                if k not in SPEC:
+                    return self._json(dict(ok=False, msg=f"nieznany parametr {k}"), 400)
+                lo, hi, st = SPEC[k]
+                try:
+                    v = float(vals[0].replace(",", "."))
+                except ValueError:
+                    return self._json(dict(ok=False, msg=f"{k}: to nie liczba"), 400)
+                v = min(hi, max(lo, round(v / st) * st))
+                v = int(round(v)) if float(st).is_integer() else round(v, 3)
+                if S[k] != v:
+                    S[k] = changed[k] = v
+            if "dop_gain" in changed and MODE["want"] == "doppler":
+                RESTART["bridge"] = True                 # mostek z nowym wzmocnieniem (~3 s przerwy)
+            if ("pll" in changed or "power" in changed) and MODE["want"] == "doppler":
+                RESTART["dsp"] = True                    # nowy DSP / nowa moc nadajnika (~2 s rozbiegu)
+            publish(dict(type="settings", settings=S))
+            self._json(dict(ok=True, settings=S))
         elif u.path == "/range/cal":
             from range_sfcw import save_cal
             try:
@@ -458,8 +503,9 @@ class Handler(BaseHTTPRequestHandler):
             if RANGE["bg"] is None or RANGE["last"] is None:
                 return self._json(dict(ok=False, msg="najpierw tlo i przemiatanie z celem"), 400)
             from range_sfcw import range_profile
-            _, _, raw, snr = range_profile(RANGE["last"]["p_db"], RANGE["bg"], RANGE["last"]["chans"], offset=0.0)
-            if snr < a.snr:
+            _, _, raw, snr = range_profile(RANGE["last"]["p_db"], RANGE["bg"], RANGE["last"]["chans"], offset=0.0,
+                                           rmin=S["rmin"])
+            if snr < S["snr"]:
                 return self._json(dict(ok=False, msg=f"cel za slaby (SNR {snr:.1f} dB)"), 400)
             RANGE["offset"] = r_true - raw
             save_cal(RANGE["offset"])

@@ -1,3 +1,5 @@
 __pycache__/
 *.npy
 recordings/
+range_cal.json
+range_bg.npz

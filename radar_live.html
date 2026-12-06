@@ -55,6 +55,13 @@
   .seg button { border:0; border-radius:0; }
   .seg button.on { background:#2b3a4c; }
   .hint { color:var(--muted); font-size:13px; margin:6px 0 0; }
+  .sliders { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px 24px; }
+  .sl { display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; }
+  .sl span { color:var(--text); }
+  .sl b { font-variant-numeric:tabular-nums; min-width:5.5em; text-align:right; color:var(--pos); }
+  .sl input[type=range] { grid-column:1 / -1; width:100%; accent-color:var(--pos); }
+  .sl small { grid-column:1 / -1; color:var(--muted); font-size:12px; }
+  .sl.busy b { color:var(--warn); }
 </style>
 </head>
 <body>
@@ -114,6 +121,10 @@
       <p class="hint" id="rinfo"></p>
     </div>
   </div>
+  <div class="card">
+    <h2>Ustawienia trybu odległości (działają od następnego przemiatania)</h2>
+    <div class="sliders" id="set-range"></div>
+  </div>
 </main>
 <main id="view-doppler">
   <div class="row">
@@ -141,6 +152,10 @@
   <div class="card">
     <h2>Amplituda przecieku |z| (dBFS) — ostatnie 20 s; tu widać oddech i powolne ruchy</h2>
     <canvas id="am" class="chart"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ustawienia trybu Dopplera</h2>
+    <div class="sliders" id="set-doppler"></div>
   </div>
 </main>
 <script>
@@ -433,6 +448,57 @@ function onRange(m) {
   setVariant(m.variant);
 }
 
+// ================= suwaki ustawień =================
+const PWR = ["−18 dBm", "−12 dBm", "−6 dBm", "0 dBm"];
+const SLIDERS = {
+  doppler: [
+    ["dop_gain", "Wzmocnienie odbiornika", v => `indeks ${v}`, "Cel: przeciek −10…−20 dBFS bez clip. Zmiana restartuje mostek (~3 s)."],
+    ["power", "Moc nadajnika", v => PWR[v], "Więcej mocy nie zwiększa zasięgu (szum rośnie razem z przeciekiem), za to grozi przesterowaniem."],
+    ["pll", "Pasmo PLL", v => `${v} Hz`, "Węższe = słabszy duch (lustro), szersze = mniej resztki przecieku przy 0 Hz."],
+    ["mot_thr", "Próg wykrycia ruchu", v => `${v} dB nad tłem`, "Niżej = czulej, ale więcej fałszywych alarmów."],
+    ["dir_thr", "Próg kierunku", v => `${v} dB`, "O ile jedna strona widma musi przeważać, żeby pokazać ZBLIŻA / ODDALA."]],
+  range: [
+    ["snr", "Próg wykrycia celu", v => `${v} dB`, "Pik musi wystawać tyle ponad medianę profilu."],
+    ["rng_gain", "Wzmocnienie przemiatania", v => v < 0 ? "auto" : `indeks ${v}`, "−1 = automatycznie. Zmiana kasuje tło."],
+    ["power", "Moc nadajnika", v => PWR[v], "Wspólna z trybem Dopplera."],
+    ["rmin", "Najbliższa odległość szukania", v => `${v.toFixed(1)} m`, "Bliżej leżą resztki przecieku i dryfu."],
+    ["alpha", "Szybkość tła (śledzący)", v => `${Math.round(v * 100)} % / przemiatanie`, "Większa = nieruchomy cel szybciej znika z profilu."],
+    ["avg", "Zrzutów na krok", v => `${v}`, "Więcej = mniej szumu, dłuższe przemiatanie."]]};
+let SPEC = {}, settings = {};
+function buildSliders(spec) {
+  SPEC = spec;
+  for (const [view, list] of Object.entries(SLIDERS)) {
+    $("set-" + view).innerHTML = list.map(([k, label, , note]) => {
+      const [lo, hi, st] = SPEC[k] || [0, 1, 1];
+      return `<label class="sl" data-k="${k}"><span>${label}</span><b></b>
+        <input type="range" min="${lo}" max="${hi}" step="${st}" data-k="${k}"><small>${note}</small></label>`;
+    }).join("");
+  }
+  document.querySelectorAll(".sl input").forEach(inp => {
+    inp.addEventListener("input", () => showVal(inp.dataset.k, +inp.value, true));
+    inp.addEventListener("change", async () => {
+      const k = inp.dataset.k;
+      const j = await post(`set?${k}=${encodeURIComponent(inp.value)}`);
+      if (!j.ok) $("msg").textContent = j.msg || "nie udało się ustawić";
+      else updateSettings(j.settings);
+    });
+  });
+}
+function fmtOf(k) { for (const l of Object.values(SLIDERS)) for (const s of l) if (s[0] === k) return s[2]; return v => v; }
+function showVal(k, v, busy) {
+  document.querySelectorAll(`.sl[data-k="${k}"]`).forEach(el => {
+    el.querySelector("b").textContent = fmtOf(k)(v);
+    el.classList.toggle("busy", !!busy);
+  });
+}
+function updateSettings(s) {
+  settings = s;
+  for (const [k, v] of Object.entries(s)) {
+    document.querySelectorAll(`.sl input[data-k="${k}"]`).forEach(inp => { if (document.activeElement !== inp) inp.value = v; });
+    showVal(k, v, false);
+  }
+}
+
 function connect() {
   const es = new EventSource("events");
   es.onmessage = e => {
@@ -441,7 +507,9 @@ function connect() {
       cfg = m; $("recbtn").disabled = !cfg.live;
       document.querySelector('.tabs button[data-m="range"]').disabled = !cfg.live;
       setVariant(m.variant || "static"); showMode(m.mode || "doppler");
+      if (m.spec) { buildSliders(m.spec); updateSettings(m.settings); }
     }
+    else if (m.type === "settings") updateSettings(m.settings);
     else if (m.type === "mode") { showMode(m.mode); $("msg").textContent = ""; }
     else if (m.type === "data" && cfg) { if (viewMode !== "doppler") showMode("doppler"); onData(m); }
     else if (m.type === "range") { if (viewMode !== "range") showMode("range"); $("msg").textContent = ""; onRange(m); }
